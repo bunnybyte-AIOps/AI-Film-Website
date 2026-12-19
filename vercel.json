@@ -1,0 +1,17 @@
+{
+    "services": {
+        "cinai": {
+            "runtime": "container",
+            "root": ".",
+            "entrypoint": "Dockerfile.vercel"
+        }
+    },
+    "rewrites": [
+        {
+            "destination": {
+                "service": "cinai"
+            },
+            "source": "/(.*)"
+        }
+    ]
+}

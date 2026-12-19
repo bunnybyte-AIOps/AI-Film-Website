@@ -1,0 +1,26 @@
+# Local configuration and credentials
+**/.env
+!**/.env.example
+
+# Python environments and generated files
+**/.venv/
+**/.venv-*/
+**/.ven/
+**/venv/
+**/__pycache__/
+*.py[cod]
+
+# Editor and local experiment files
+.agents/
+.vscode/
+tools/
+
+# Local database and generated media
+backend/*.db
+backend/storage/
+/storage/
+.vercel
+.env.*
+!.env.example
+**/.env.*
+!**/.env.example

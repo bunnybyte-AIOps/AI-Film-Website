@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CINAI — AI Film Co-Creation Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet"/>
+  <!-- Interface direction adapted from Unslop by @heydamir, CC BY 4.0 -->
+  <style>
+    :root {
+      --gold: #d6ad69;
+      --gold-light: #ebd2a4;
+      --ink: #111110;
+      --ink2: #171715;
+      --surface: #1b1a18;
+      --raised: #23221f;
+      --border: rgba(239, 233, 222, .1);
+      --text: #efe9de;
+      --secondary: #b6afa4;
+      --muted: #8f897f;
+      --ease: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+    body { margin: 0; font-family: 'DM Sans', sans-serif; background: var(--ink); color: var(--text); overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+    body::before, #aurora-canvas { display: none !important; }
+    a { color: inherit; }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+
+    .display, .display-sm { font-family: 'Newsreader', Georgia, serif; font-weight: 400; letter-spacing: 0; }
+    .display { font-size: clamp(3.5rem, 6.2vw, 5.5rem); line-height: 1.02; }
+    .display-sm { font-size: clamp(2.5rem, 4vw, 3.75rem); line-height: 1.08; }
+    .gt-gold, .gt-main, .gt-cool, .text-shine {
+      color: var(--gold-light) !important;
+      background: none !important;
+      -webkit-text-fill-color: currentColor !important;
+      animation: none !important;
+    }
+    .gt-main, .gt-cool { color: var(--text) !important; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 12px 20px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      font: 500 15px/1.2 'DM Sans', sans-serif;
+      letter-spacing: 0;
+      cursor: pointer;
+      text-decoration: none;
+      position: relative;
+      overflow: hidden;
+      transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+    }
+    .btn-hero {
+      color: #19150f;
+      background: var(--gold);
+      box-shadow: none;
+    }
+    .btn-hero::before { display: none; }
+    .btn-hero:hover { color: #19150f; background: var(--gold-light); transform: none; box-shadow: none; }
+    .btn-ghost { color: var(--text); background: transparent; border-color: var(--border); }
+    .btn-ghost:hover { color: var(--text); background: var(--raised); border-color: rgba(239,233,222,.22); }
+    .btn-gold { color: #19150f; background: var(--gold); box-shadow: none; }
+    .btn-gold:hover { transform: none; background: var(--gold-light); box-shadow: none; }
+
+    #nav { position: fixed; top: 0; left: 0; right: 0; z-index: 200; background: rgba(17,17,16,.94); border-bottom: 1px solid transparent; transition: background-color 160ms ease, border-color 160ms ease; }
+    #nav.scrolled { background: rgba(17,17,16,.97); backdrop-filter: none; border-color: var(--border); }
+    .nav-inner { max-width: 1440px; min-height: 72px; margin: 0 auto; padding: 12px 40px; display: flex; align-items: center; justify-content: space-between; }
+    .logo { display: flex; align-items: center; gap: 0; text-decoration: none; }
+    .logo-mark { display: none; }
+    .logo-name { color: var(--text) !important; background: none; -webkit-text-fill-color: currentColor; font: 600 19px/1 'DM Sans', sans-serif; letter-spacing: 0; }
+    .nav-links { display: flex; align-items: center; gap: 28px; }
+    .nav-link { color: var(--secondary); font-size: 14px; letter-spacing: 0; }
+    .nav-link { text-decoration: none; }
+    .nav-link:hover { color: var(--text); }
+    .nav-cta { display: flex; align-items: center; gap: 8px; }
+    .nav-cta .btn { min-height: 38px; padding: 9px 14px !important; font-size: 13px !important; }
+    .nav-cta .btn-ghost { min-height: 36px; padding-inline: 12px !important; border-color: transparent; color: var(--secondary); }
+    .nav-cta .btn-ghost:hover { background: transparent; color: var(--text); border-color: transparent; }
+    .menu-toggle { display: none; }
+
+    #hero {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      min-height: 100svh;
+      padding: 112px 40px 72px;
+      text-align: left;
+      align-items: stretch;
+      justify-content: center;
+      overflow: clip;
+    }
+    .hero-layout { width: min(100%, 1360px); margin: 0 auto; display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); align-items: center; gap: clamp(40px, 6vw, 96px); }
+    .hero-copy { max-width: 590px; }
+    #hero .eyebrow { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 24px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--gold); font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: none; }
+    .eyebrow-dot { display: inline-block; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); animation: none; }
+    #hero .display { margin: 0 0 20px !important; font-size: clamp(3.5rem, 5vw, 4.25rem); }
+    #hero .display span { display: inline !important; color: var(--text) !important; margin: 0 !important; }
+    #hero .display .gt-main { color: var(--gold-light) !important; }
+    .hero-description { max-width: 450px; margin: 0 0 28px; color: var(--secondary); font-size: 17px; line-height: 1.7; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 36px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 12px 24px; color: var(--muted); font-size: 13px; }
+    .hero-meta span { display: inline-flex; align-items: center; gap: 8px; }
+    .hero-meta span::before { content: ''; width: 5px; height: 5px; background: var(--gold); border-radius: 50%; }
+    .filmstrip, .hero-card { display: none !important; }
+
+    .hero-preview { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #171715; box-shadow: 0 24px 72px rgba(0,0,0,.24); }
+    .preview-topbar, .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 18px; color: var(--secondary); font-size: 12px; }
+    .preview-topbar { border-bottom: 1px solid var(--border); }
+    .preview-project { color: var(--text); font-weight: 500; }
+    .preview-state { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+    .preview-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #78a38a; }
+    .preview-body { min-height: 360px; display: grid; grid-template-columns: 152px minmax(0, 1fr); }
+    .preview-rail { padding: 20px 12px; border-right: 1px solid var(--border); }
+    .preview-rail-title { display: block; padding: 0 8px 14px; color: var(--muted); font-size: 11px; }
+    .preview-rail-item { display: flex; gap: 9px; align-items: center; padding: 9px 8px; color: var(--secondary); font-size: 12px; border-radius: 6px; }
+    .preview-rail-item b { color: var(--muted); font: 12px 'DM Sans', sans-serif; }
+    .preview-rail-item.active { color: var(--text); background: var(--raised); }
+    .preview-rail-item.active b { color: var(--gold); }
+    .script-page { padding: clamp(24px, 4vw, 48px); }
+    .script-meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 32px; color: var(--muted); font-size: 11px; }
+    .scene-slug { margin-bottom: 20px; color: var(--gold-light); font: 500 13px/1.5 'DM Sans', sans-serif; }
+    .script-action { max-width: 390px; margin-bottom: 22px; color: var(--secondary); font: 15px/1.8 'Newsreader', Georgia, serif; }
+    .script-character { margin: 18px 0 6px; color: var(--text); font: 500 12px 'DM Sans', sans-serif; }
+    .script-dialogue { max-width: 280px; margin-left: 18px; color: var(--secondary); font: 15px/1.65 'Newsreader', Georgia, serif; }
+    .preview-footer { border-top: 1px solid var(--border); color: var(--muted); }
+
+    .section { position: relative; z-index: 2; padding: 96px 40px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .container-sm { max-width: 840px; margin: 0 auto; }
+    .s-label { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 16px; color: var(--gold); font-size: 12px; font-weight: 500; letter-spacing: .02em; text-transform: none; }
+    .s-label::before { content: ''; display: block; width: 16px; height: 1px; background: var(--gold); }
+    .section-intro { max-width: 620px; margin: 0 auto 48px; text-align: center; }
+    .section-intro p { margin: 16px auto 0; color: var(--secondary); font-size: 16px; line-height: 1.7; }
+    .features-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .features-grid > .feat-card:nth-child(1), .features-grid > .feat-card:nth-child(5) { grid-column: span 2; }
+    .feat-card { padding: 24px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); transition: background-color 160ms ease, border-color 160ms ease; }
+    .feat-card::before, .feat-card::after { display: none; }
+    .feat-card:hover { transform: none; border-color: rgba(239,233,222,.2); background: var(--raised); }
+    .feat-icon { display: block; width: auto; height: auto; margin: 0 0 20px; padding: 0; overflow: visible; color: var(--gold); background: none !important; box-shadow: none !important; font: 13px 'DM Sans', sans-serif; }
+    .feat-icon::after { display: none; }
+    .feat-title, .step-title { color: var(--text); font-size: 18px; font-weight: 500; letter-spacing: 0; }
+    .feat-title { margin-bottom: 12px; }
+    .feat-desc, .step-desc { color: var(--secondary); font-size: 14px; line-height: 1.7; }
+    .chip, .chip-v, .chip-g, .chip-b, .chip-o, .chip-r { padding: 2px 0; border: 0; border-radius: 0; margin: 4px 14px 0 0; color: var(--muted); background: none; font-size: 12px; font-weight: 400; letter-spacing: 0; }
+    .feature-script-layout, .feature-analytics-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .9fr); gap: 28px; align-items: center; }
+    .terminal { border-radius: 8px; border-color: var(--border); background: #121211; backdrop-filter: none; }
+    .terminal-bar { padding: 10px 14px; background: transparent; }
+    .tb-dot { width: 7px; height: 7px; background: #625e56 !important; }
+    .terminal-body { padding: 18px; }
+
+    .step { position: relative; display: grid; grid-template-columns: 48px 1fr; gap: 20px; align-items: start; }
+    .step:not(:last-child) .step-line { position: absolute; left: 19px; top: 44px; bottom: -24px; width: 1px; background: var(--border); }
+    .step-num { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 8px; color: var(--gold); background: var(--surface) !important; box-shadow: none !important; font: 15px 'DM Sans', sans-serif; }
+    .step-num::after { display: none; }
+    .step-body { padding-bottom: 32px; }
+    .step-title { margin-bottom: 8px; }
+    .step-desc { max-width: 620px; }
+
+    .showcase-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .poster { position: relative; isolation: isolate; overflow: hidden; min-height: 340px; display: flex; flex-direction: column; justify-content: space-between; padding: 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .poster-video { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+    .poster::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,10,9,.18), rgba(10,10,9,.82)); }
+    .poster > * { position: relative; z-index: 1; }
+    .poster--space { background: #191b1e; }
+    .poster--summer { background: #211b19; }
+    .poster--forest { background: #191c18; }
+    .poster--ocean { background: #171b1d; }
+    .poster-index { color: var(--gold); font: 12px 'DM Sans', sans-serif; }
+    .poster-genre { color: var(--muted); font-size: 12px; }
+    .poster-title { max-width: 220px; color: var(--text); font: 400 28px/1.05 'Newsreader', Georgia, serif; }
+    .poster-note { margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
+    .pricing-grid .price-card { display: flex; flex-direction: column; }
+    .pricing-grid .price-features { flex: 1; }
+    .price-card, .price-card.best { position: relative; overflow: hidden; padding: 28px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: none; transition: border-color 160ms ease, background-color 160ms ease; }
+    .price-card:hover { transform: none; border-color: rgba(239,233,222,.2); }
+    .price-card.best::before { display: none; }
+    .price-badge { padding: 0; margin-bottom: 18px; border-radius: 0; color: var(--gold); background: none; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+    .price-card h3 { margin-bottom: 8px; color: var(--text); font-size: 20px !important; font-weight: 500; }
+    .price-val, .price-val.gt-main { color: var(--text) !important; font: 400 32px/1.1 'Newsreader', Georgia, serif !important; letter-spacing: 0; }
+    .price-period, .pricing-note { color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .price-divider { margin: 20px 0; background: var(--border); }
+    .price-feature { display: flex; align-items: center; gap: 10px; padding: 7px 0; color: var(--secondary); font-size: 13px; line-height: 1.5; }
+    .pf-check, .pf-check.on, .pf-check.off { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 0; color: var(--gold); background: none; }
+
+    .faq { overflow: hidden; border-radius: 8px; border-color: var(--border); background: var(--surface); }
+    .faq:hover { border-color: rgba(239,233,222,.2); }
+    .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; cursor: pointer; list-style: none; user-select: none; color: var(--text); font-size: 15px; font-weight: 500; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq-plus { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 4px; color: var(--secondary); background: var(--raised); font-size: 16px; }
+    .faq[open] .faq-plus { color: var(--gold); background: var(--raised); }
+    .faq-body { padding: 16px 20px 18px; border-top: 1px solid var(--border); color: var(--secondary); font-size: 14px; line-height: 1.7; }
+    .cta-section { padding: 96px 32px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .cta-bg { display: none; }
+    .cta-section .display { font-size: clamp(3rem, 5vw, 4.5rem); }
+    footer { padding: 48px 40px 32px !important; }
+    footer .logo-mark { display: none !important; }
+    footer .logo-name { font-size: 18px !important; }
+    footer .footer-heading { margin-bottom: 16px !important; color: var(--text) !important; font-size: 13px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; }
+    footer a { text-decoration: none; transition: color 160ms ease; }
+    footer a:hover { color: var(--text) !important; }
+    .divider { background: var(--border); }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--ink); }
+    ::-webkit-scrollbar-thumb { border: 2px solid var(--ink); border-radius: 6px; background: #5b5750; }
+    .reveal { opacity: 0; transform: translateY(8px); transition: opacity 360ms var(--ease), transform 360ms var(--ease); }
+    .reveal.up { opacity: 1; transform: none; }
+    .reveal-delay-1 { transition-delay: 50ms; }
+    .reveal-delay-2 { transition-delay: 100ms; }
+    .reveal-delay-3 { transition-delay: 150ms; }
+    .reveal-delay-4 { transition-delay: 200ms; }
+
+    @media (max-width: 960px) {
+      .nav-inner { padding-inline: 24px; }
+      .nav-links { gap: 16px; }
+      #hero { padding-inline: 24px; }
+      .hero-layout { gap: 32px; }
+      #hero .display { font-size: clamp(3rem, 6vw, 4rem); }
+      .preview-body { grid-template-columns: 120px minmax(0, 1fr); }
+      .preview-rail { padding-inline: 8px; }
+      .script-page { padding: 24px; }
+      .section { padding-inline: 24px; }
+      .feature-script-layout, .feature-analytics-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      .nav-inner { min-height: 64px; padding: 10px 18px; }
+      .menu-toggle { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: transparent; font: 13px 'DM Sans', sans-serif; }
+      .nav-cta { margin-left: auto; margin-right: 8px; }
+      .nav-cta .btn-ghost { display: none; }
+      .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; padding: 12px 18px 16px; border-bottom: 1px solid var(--border); background: var(--ink); }
+      .nav-links.open { display: grid; gap: 0; }
+      .nav-link { padding: 12px 4px; border-bottom: 1px solid var(--border); }
+      #hero { min-height: auto; padding: 112px 20px 48px; }
+      .hero-layout { grid-template-columns: 1fr; gap: 36px; }
+      .hero-copy { max-width: 560px; }
+      #hero .display { font-size: clamp(44px, 11vw, 64px); }
+      .hero-description { font-size: 16px; }
+      .hero-preview { max-width: 620px; }
+      .preview-body { min-height: 300px; grid-template-columns: 112px minmax(0,1fr); }
+      .script-page { padding: 24px 18px; }
+      .section { padding: 72px 20px; }
+      .section-intro { margin-bottom: 32px; }
+      .display-sm { font-size: clamp(34px, 8vw, 48px); }
+      .features-grid { grid-template-columns: 1fr; }
+      .features-grid > .feat-card:nth-child(1), .features-grid > .feat-card:nth-child(5) { grid-column: auto; }
+      .showcase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .poster { min-height: 280px; padding: 14px; }
+      .poster-title { font-size: 24px; }
+      .pricing-grid { grid-template-columns: 1fr; max-width: 560px; }
+      .cta-section { padding: 72px 20px; }
+      footer { padding: 40px 20px 28px !important; }
+      footer .container > div:first-child { grid-template-columns: repeat(2, minmax(0,1fr)) !important; gap: 32px 20px !important; }
+    }
+    @media (max-width: 420px) {
+      .nav-cta .btn-hero { padding-inline: 12px !important; font-size: 12px !important; }
+      .preview-rail { display: none; }
+      .preview-body { display: block; min-height: 280px; }
+      .preview-footer { align-items: flex-start; flex-direction: column; gap: 4px; }
+      .hero-meta { gap: 8px 14px; font-size: 12px; }
+      .showcase-grid { gap: 8px; }
+      .poster { min-height: 240px; padding: 12px; }
+      .poster-title { font-size: 21px; }
+      footer .container > div:first-child { grid-template-columns: 1fr !important; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+  <style media="not all">
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --gold: #c9a84c;
+      --gold-light: #e8c96a;
+      --indigo: #5b52f0;
+      --violet: #8b5cf6;
+      --rose: #fb7185;
+      --cyan: #22d3ee;
+      --ink: #06060f;
+      --ink2: #0d0d1e;
+      --surface: rgba(255,255,255,0.032);
+      --border: rgba(255,255,255,0.07);
+      --text: #f0f0ff;
+      --muted: #7878a3;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: var(--ink);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #aurora-canvas {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      opacity: 0.028;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+    }
+
+    .display {
+      font-size: clamp(3rem, 7.5vw, 5.8rem);
+      font-weight: 900;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+    }
+    .display-sm {
+      font-size: clamp(2rem, 4.5vw, 3.6rem);
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.05;
+    }
+
+    .gt-gold {
+      background: linear-gradient(125deg, #e8c96a 0%, #c9a84c 40%, #a07830 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .gt-main {
+      background: linear-gradient(125deg, #818cf8 0%, #a78bfa 35%, #fb7185 70%, #fbbf24 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .gt-cool {
+      background: linear-gradient(125deg, #22d3ee 0%, #818cf8 60%, #c084fc 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; letter-spacing: -0.01em; cursor: pointer; border: none; transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1); position: relative; overflow: hidden; text-decoration: none; }
+    .btn-hero { padding: 17px 40px; border-radius: 14px; font-size: 1.05rem; color: #fff; background: linear-gradient(135deg, #5b52f0, #8b5cf6, #fb7185); box-shadow: 0 0 0 1px rgba(139,92,246,.3), 0 20px 60px rgba(91,82,240,.35); }
+    .btn-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, #7c75f5, #a78bfa, #fc8fa3); opacity: 0; transition: opacity 0.35s; }
+    .btn-hero:hover::before { opacity: 1; }
+    .btn-hero:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px rgba(139,92,246,.4), 0 30px 80px rgba(91,82,240,.5); }
+    .btn-ghost { padding: 17px 36px; border-radius: 14px; font-size: 1.05rem; color: var(--muted); background: transparent; border: 1px solid var(--border); }
+    .btn-ghost:hover { color: var(--text); border-color: rgba(255,255,255,.2); background: var(--surface); }
+    .btn-gold { padding: 15px 36px; border-radius: 12px; font-size: .95rem; color: #0a0812; background: linear-gradient(135deg, #e8c96a, #c9a84c, #a07830); box-shadow: 0 8px 40px rgba(201,168,76,.3); }
+    .btn-gold:hover { transform: translateY(-2px); box-shadow: 0 14px 50px rgba(201,168,76,.45); }
+
+    #nav { position: fixed; top: 0; left: 0; right: 0; z-index: 200; transition: all 0.4s; }
+    #nav.scrolled { background: rgba(6,6,15,0.85); backdrop-filter: blur(24px) saturate(180%); border-bottom: 1px solid var(--border); }
+    .nav-inner { max-width: 1280px; margin: 0 auto; padding: 22px 32px; display: flex; align-items: center; justify-content: space-between; }
+    .logo { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+    .logo-mark { width: 40px; height: 40px; border-radius: 12px; position: relative; overflow: hidden; background: linear-gradient(135deg, #5b52f0, #8b5cf6); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 20px rgba(91,82,240,.5); }
+    .logo-mark::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, transparent, rgba(255,255,255,.15)); }
+    .logo-name { font-size: 1.4rem; font-weight: 900; letter-spacing: -0.05em; background: linear-gradient(135deg, #fff, rgba(255,255,255,.6)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .nav-links { display: flex; gap: 36px; }
+    .nav-link { font-size: .875rem; font-weight: 500; color: var(--muted); text-decoration: none; transition: color .25s; letter-spacing: .01em; }
+    .nav-link:hover { color: var(--text); }
+    .nav-cta { display: flex; gap: 12px; align-items: center; }
+
+    #hero { position: relative; z-index: 2; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 160px 32px 100px; text-align: center; overflow: hidden; }
+
+    .filmstrip { position: absolute; left: 0; right: 0; height: 48px; display: flex; gap: 6px; align-items: center; overflow: hidden; opacity: 0.12; pointer-events: none; }
+    .filmstrip-hole { width: 20px; height: 30px; border-radius: 5px; background: rgba(255,255,255,.8); flex-shrink: 0; }
+    .filmstrip-frame { width: 70px; height: 44px; border-radius: 3px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.15); flex-shrink: 0; }
+
+    .eyebrow { display: inline-flex; align-items: center; gap: 10px; padding: 8px 20px; border-radius: 999px; font-size: .82rem; font-weight: 600; background: linear-gradient(135deg, rgba(91,82,240,.12), rgba(139,92,246,.08)); border: 1px solid rgba(139,92,246,.25); color: #a78bfa; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 36px; }
+    .eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: #8b5cf6; animation: pulse-dot 2s ease-in-out infinite; }
+    @keyframes pulse-dot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.5); } }
+
+    .hero-card { position: absolute; border-radius: 16px; padding: 16px 20px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(20px); animation: float-card 6s ease-in-out infinite; pointer-events: none; }
+    @keyframes float-card { 0%,100% { transform: translateY(0) rotate(var(--r,0deg)); } 50% { transform: translateY(-16px) rotate(var(--r,0deg)); } }
+
+    .section { position: relative; z-index: 2; padding: 120px 32px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .container-sm { max-width: 840px; margin: 0 auto; }
+
+    .s-label { display: inline-flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 20px; }
+    .s-label::before { content: ''; display: block; width: 24px; height: 1px; background: var(--gold); opacity: .7; }
+
+    .feat-card { position: relative; border-radius: 20px; padding: 32px; background: var(--surface); border: 1px solid var(--border); transition: all 0.5s cubic-bezier(0.25, 0.8, 0.25, 1); overflow: hidden; cursor: default; }
+    .feat-card::before { content: ''; position: absolute; inset: 0; border-radius: 20px; opacity: 0; background: radial-gradient(600px circle at var(--mx,50%) var(--my,50%), rgba(139,92,246,.08), transparent 60%); transition: opacity .4s; }
+    .feat-card:hover::before { opacity: 1; }
+    .feat-card::after { content: ''; position: absolute; inset: -1px; border-radius: 21px; opacity: 0; z-index: -1; background: linear-gradient(135deg, rgba(91,82,240,.4), rgba(139,92,246,.2), rgba(251,113,133,.2)); transition: opacity .5s; }
+    .feat-card:hover::after { opacity: 1; }
+    .feat-card:hover { transform: translateY(-6px); background: rgba(255,255,255,.055); }
+
+    .feat-icon { width: 56px; height: 56px; border-radius: 16px; margin-bottom: 24px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; position: relative; overflow: hidden; }
+    .feat-icon::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, transparent 40%, rgba(255,255,255,.12)); }
+    .feat-title { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; color: #e8e8f8; margin-bottom: 12px; }
+    .feat-desc { font-size: .875rem; color: var(--muted); line-height: 1.75; }
+
+    .chip { display: inline-flex; align-items: center; padding: 3px 12px; border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .03em; border: 1px solid; margin: 4px 3px 0; }
+    .chip-v { color: #c4b5fd; border-color: rgba(196,181,253,.2); background: rgba(196,181,253,.06); }
+    .chip-g { color: #86efac; border-color: rgba(134,239,172,.2); background: rgba(134,239,172,.06); }
+    .chip-b { color: #93c5fd; border-color: rgba(147,197,253,.2); background: rgba(147,197,253,.06); }
+    .chip-o { color: #fcd34d; border-color: rgba(252,211,77,.2); background: rgba(252,211,77,.06); }
+    .chip-r { color: #fca5a5; border-color: rgba(252,165,165,.2); background: rgba(252,165,165,.06); }
+
+    .step { display: grid; grid-template-columns: 64px 1fr; gap: 28px; align-items: start; position: relative; }
+    .step:not(:last-child) .step-line { position: absolute; left: 31px; top: 64px; bottom: -32px; width: 2px; background: linear-gradient(to bottom, rgba(91,82,240,.4), rgba(139,92,246,.1)); }
+    .step-num { width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 900; position: relative; overflow: hidden; }
+    .step-num::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, transparent, rgba(255,255,255,.12)); }
+    .step-body { padding-bottom: 48px; }
+    .step-title { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; color: #e8e8f8; margin-bottom: 10px; }
+    .step-desc { font-size: .9rem; color: var(--muted); line-height: 1.75; }
+
+    .testimonial-track { display: flex; gap: 20px; transition: transform 0.7s cubic-bezier(0.4,0,0.2,1); }
+    .testimonial-card { min-width: 380px; border-radius: 20px; padding: 32px; background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
+    .stars { color: var(--gold); font-size: 1rem; letter-spacing: 2px; margin-bottom: 16px; }
+    .t-quote { font-size: .95rem; color: #c8c8e8; line-height: 1.8; margin-bottom: 24px; font-style: italic; }
+    .t-avatar { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+
+    .price-card { border-radius: 24px; padding: 36px; background: var(--surface); border: 1px solid var(--border); position: relative; overflow: hidden; transition: transform 0.4s cubic-bezier(0.25,0.8,0.25,1); }
+    .price-card:hover { transform: translateY(-8px); }
+    .price-card.best { background: linear-gradient(145deg, rgba(91,82,240,.12), rgba(139,92,246,.1), rgba(251,113,133,.06)); border-color: rgba(139,92,246,.4); box-shadow: 0 0 80px rgba(91,82,240,.18), 0 0 0 1px rgba(139,92,246,.25); }
+    .price-card.best::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, #5b52f0, #8b5cf6, #fb7185); }
+    .price-badge { display: inline-block; padding: 4px 16px; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: linear-gradient(135deg, #5b52f0, #8b5cf6); color: #fff; margin-bottom: 20px; }
+    .price-val { font-size: 3.2rem; font-weight: 900; letter-spacing: -0.04em; line-height: 1; }
+    .price-period { font-size: .85rem; color: var(--muted); margin-top: 4px; }
+    .price-divider { height: 1px; background: var(--border); margin: 28px 0; }
+    .price-feature { display: flex; align-items: center; gap: 12px; font-size: .875rem; color: #c8c8e8; padding: 8px 0; }
+    .pf-check { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: .75rem; }
+    .pf-check.on { background: rgba(91,82,240,.2); color: #a78bfa; }
+    .pf-check.off { background: rgba(255,255,255,.04); color: var(--muted); }
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+    .pricing-grid .price-card { display: flex; flex-direction: column; }
+    .pricing-grid .price-features { flex: 1; }
+    .pricing-note { margin-top: 18px; color: var(--muted); font-size: .82rem; line-height: 1.65; }
+    @media (max-width: 800px) {
+      .pricing-grid { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; }
+      .section#pricing { padding: 80px 20px; }
+      .nav-inner { padding: 14px 20px; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 520px) {
+      .nav-inner { padding: 12px 16px; }
+      .nav-cta .btn-ghost { display: none; }
+      .nav-cta .btn-hero { padding: 10px 16px !important; font-size: .82rem !important; }
+    }
+
+    .faq { border-radius: 16px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); transition: border-color .3s; }
+    .faq:hover { border-color: rgba(139,92,246,.3); }
+    .faq summary { padding: 22px 28px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: .95rem; color: #e0e0f8; user-select: none; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq-plus { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; background: rgba(139,92,246,.12); border: 1px solid rgba(139,92,246,.2); display: flex; align-items: center; justify-content: center; color: #a78bfa; font-size: 1.1rem; font-weight: 400; transition: transform .3s, background .3s; }
+    .faq[open] .faq-plus { transform: rotate(45deg); background: rgba(139,92,246,.2); }
+    .faq-body { padding: 0 28px 22px; font-size: .875rem; color: var(--muted); line-height: 1.8; border-top: 1px solid var(--border); padding-top: 16px; }
+
+    .cta-section { position: relative; z-index: 2; padding: 140px 32px; text-align: center; overflow: hidden; }
+    .cta-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 80% 60% at 50% 50%, rgba(91,82,240,.18) 0%, transparent 70%), radial-gradient(ellipse 40% 40% at 30% 60%, rgba(139,92,246,.1) 0%, transparent 60%), radial-gradient(ellipse 40% 40% at 70% 40%, rgba(251,113,133,.08) 0%, transparent 60%); }
+
+    .reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(0.4,0,0.2,1), transform .8s cubic-bezier(0.4,0,0.2,1); }
+    .reveal.up { opacity: 1; transform: translateY(0); }
+    .reveal-delay-1 { transition-delay: .1s; }
+    .reveal-delay-2 { transition-delay: .2s; }
+    .reveal-delay-3 { transition-delay: .3s; }
+    .reveal-delay-4 { transition-delay: .4s; }
+
+    .stat-val { font-size: 3rem; font-weight: 900; letter-spacing: -0.04em; line-height: 1; }
+    .stat-label { font-size: .82rem; color: var(--muted); margin-top: 6px; letter-spacing: .02em; }
+
+    .divider { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, var(--border) 30%, var(--border) 70%, transparent); }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: var(--ink); }
+    ::-webkit-scrollbar-thumb { background: linear-gradient(#5b52f0, #8b5cf6); border-radius: 99px; }
+
+    .terminal { border-radius: 16px; background: rgba(8,8,20,.85); overflow: hidden; border: 1px solid rgba(255,255,255,.09); backdrop-filter: blur(24px); }
+    .terminal-bar { padding: 14px 20px; border-bottom: 1px solid rgba(255,255,255,.06); display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.02); }
+    .tb-dot { width: 11px; height: 11px; border-radius: 50%; }
+    .terminal-body { padding: 24px; }
+
+    .wave-bar { width: 4px; border-radius: 99px; background: linear-gradient(to top, #5b52f0, #a78bfa); animation: wave 1.2s ease-in-out infinite; }
+    @keyframes wave { 0%,100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+
+    @keyframes shine { from { background-position: -200% center; } to { background-position: 200% center; } }
+    .text-shine { background: linear-gradient(90deg, #e8c96a 25%, #fff 50%, #e8c96a 75%); background-size: 200% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; animation: shine 4s linear infinite; }
+
+    @keyframes float-card { 0%,100% { transform: translateY(0) rotate(var(--r,0deg)); } 50% { transform: translateY(-16px) rotate(var(--r,0deg)); } }
+  </style>
+  <style>
+    html.cinai-studio-route, html.cinai-studio-route body { height: 100%; overflow: hidden; }
+    html.cinai-studio-route #cinai-landing-page { display: none; }
+    #cinai-studio-frame { display: none; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--ink); z-index: 9999; }
+    html.cinai-studio-route #cinai-studio-frame { display: block; }
+  </style>
+  <script>
+    function updateStudioRoute() {
+      const path = window.location.pathname.replace(/\/+$/, '');
+      const isStudioRoute = path === '/studio' || window.location.hash === '#studio';
+      document.documentElement.classList.toggle('cinai-studio-route', isStudioRoute);
+      if (isStudioRoute && window.location.protocol === 'file:') {
+        const appUrl = new URL('http://127.0.0.1:8000/');
+        appUrl.search = window.location.search;
+        appUrl.hash = window.location.hash;
+        window.location.replace(appUrl.href);
+        return;
+      }
+      const studioFrame = document.getElementById('cinai-studio-frame');
+      if (isStudioRoute && studioFrame) {
+        const studioUrl = new URL('studio.html', window.location.href);
+        studioUrl.search = window.location.search;
+        if (studioFrame.src !== studioUrl.href) studioFrame.src = studioUrl.href;
+      }
+    }
+
+    updateStudioRoute();
+    window.addEventListener('hashchange', updateStudioRoute);
+  </script>
+</head>
+<body>
+<div id="cinai-landing-page">
+
+<!-- NAV -->
+<nav id="nav">
+  <div class="nav-inner">
+    <a class="logo" href="/#hero">
+      <span class="logo-name">CINAI</span>
+    </a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav-links">Menu</button>
+    <div class="nav-links" id="main-nav-links">
+      <a class="nav-link" href="#features">Tính năng</a>
+      <a class="nav-link" href="#workflow">Quy trình</a>
+      <a class="nav-link" href="#showcase">Showcase</a>
+      <a class="nav-link" href="#pricing">Bảng giá</a>
+    </div>
+    <div class="nav-cta">
+      <a href="/?auth=login#studio" class="btn btn-ghost" style="padding:10px 22px;border-radius:10px;font-size:.875rem;">Đăng nhập</a>
+      <a href="/#studio" class="btn btn-hero">Dùng thử CINAI</a>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-layout">
+    <div class="hero-copy">
+      <div class="eyebrow reveal"><span class="eyebrow-dot"></span>CINAI Studio · Xưởng phim thử nghiệm</div>
+      <h1 class="display reveal reveal-delay-1">Viết kịch bản<br/><span class="gt-main">dựng phim thử</span></h1>
+      <p class="hero-description reveal reveal-delay-2">Phát triển ý tưởng, viết kịch bản và phân cảnh, rồi dựng video thử nghiệm đến 720p trong một không gian làm việc.</p>
+      <div class="hero-actions reveal reveal-delay-3">
+        <a href="/#studio" class="btn btn-hero">Mở CINAI Studio</a>
+        <a href="#workflow" class="btn btn-ghost">Xem quy trình</a>
+      </div>
+      <div class="hero-meta reveal reveal-delay-4">
+        <span>Kịch bản và phân cảnh</span>
+        <span>Ảnh và giọng đọc</span>
+        <span>Video thử nghiệm 720p</span>
+      </div>
+    </div>
+    <div class="hero-preview reveal reveal-delay-2" aria-label="Bản minh họa giao diện soạn kịch bản CINAI">
+      <div class="preview-topbar">
+        <span class="preview-project">Dự án / Rừng đêm</span>
+        <span class="preview-state">Bản minh họa</span>
+      </div>
+      <div class="preview-body">
+        <aside class="preview-rail">
+          <span class="preview-rail-title">DỰ ÁN</span>
+          <div class="preview-rail-item"><b>01</b> Ý tưởng</div>
+          <div class="preview-rail-item active"><b>02</b> Kịch bản</div>
+          <div class="preview-rail-item"><b>03</b> Phân cảnh</div>
+          <div class="preview-rail-item"><b>04</b> Tư liệu</div>
+          <div class="preview-rail-item"><b>05</b> Dựng phim</div>
+        </aside>
+        <div class="script-page">
+          <div class="script-meta"><span>TẬP 01 · CẢNH 04</span><span>02:18</span></div>
+          <p class="scene-slug">INT. NHÀ GỖ BÊN RỪNG — ĐÊM</p>
+          <p class="script-action">Ánh trăng mờ xuyên qua tán lá. Minh dừng bên khung cửa, lắng nghe tiếng động phía sau.</p>
+          <p class="script-character">MINH</p>
+          <p class="script-dialogue">Tôi biết bí mật của anh.</p>
+          <p class="script-character">AN</p>
+          <p class="script-dialogue">Vậy thì đừng để ai khác nghe thấy.</p>
+        </div>
+      </div>
+      <div class="preview-footer"><span>01 — Kịch bản đang xem</span><span>Ý tưởng → Phân cảnh → Video</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="section" id="features">
+  <div class="container">
+    <div class="section-intro reveal">
+      <div class="s-label">Tính năng nổi bật</div>
+      <h2 class="display-sm">Một xưởng phim<br/><span class="gt-main">cho từng công đoạn</span></h2>
+      <p>Các công cụ để phát triển kịch bản, chuẩn bị tư liệu và dựng phim thử nghiệm.</p>
+    </div>
+    <div class="features-grid">
+
+      <div class="feat-card reveal">
+        <div class="feature-script-layout">
+          <div>
+            <div class="feat-icon">01 / KỊCH BẢN</div>
+            <h3 class="feat-title">Phát triển kịch bản</h3>
+            <p class="feat-desc">Phát triển ý tưởng thành concept, Story Bible, kịch bản và phân cảnh; bạn có thể xem, chỉnh sửa và tạo lại nội dung.</p>
+            <div style="margin-top:16px;"><span class="chip chip-v">Gemini</span><span class="chip chip-b">Grok tùy chọn</span><span class="chip chip-g">Tiếng Việt</span></div>
+          </div>
+          <div class="terminal">
+            <div class="terminal-bar">
+              <div class="tb-dot" style="background:#ff5f57;"></div>
+              <div class="tb-dot" style="background:#ffbd2e;"></div>
+              <div class="tb-dot" style="background:#28c840;"></div>
+              <span style="margin-left:8px;font-size:.72rem;color:var(--muted);">script.fountain</span>
+            </div>
+            <div class="terminal-body" style="font-family:'Courier New',monospace;font-size:.75rem;line-height:1.8;">
+              <div style="color:var(--gold-light);margin-bottom:4px;">INT. RỪNG ĐÊM — ĐÊM</div>
+              <div style="color:var(--muted);">Ánh trăng mờ xuyên qua tán lá...</div>
+              <div style="color:var(--text);margin-top:8px;">MINH</div>
+              <div style="color:#e0e0f8;padding-left:16px;">"Tôi biết bí mật của anh."</div>
+              <div style="color:var(--muted);margin-top:8px;">Bản minh họa kịch bản</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="feat-card reveal reveal-delay-1">
+        <div class="feat-icon">02 / HÌNH ẢNH</div>
+        <h3 class="feat-title">Storyboard</h3>
+        <p class="feat-desc">Tạo ảnh cho phân cảnh bằng provider đã cấu hình; xem trạng thái, duyệt hoặc thử tạo lại tư liệu.</p>
+        <div style="margin-top:16px;"><span class="chip chip-v">Cần cấu hình provider</span></div>
+      </div>
+
+      <div class="feat-card reveal">
+        <div class="feat-icon">03 / ÂM THANH</div>
+        <h3 class="feat-title">Giọng đọc AI</h3>
+        <p class="feat-desc">Tạo giọng đọc tiếng Việt cho lời thoại từng phân cảnh bằng Edge TTS khi dịch vụ khả dụng.</p>
+        <div style="margin-top:16px;"><span class="chip chip-b">Edge TTS</span><span class="chip chip-g">Theo phân cảnh</span></div>
+      </div>
+
+      <div class="feat-card reveal reveal-delay-1">
+        <div class="feat-icon">04 / DỰNG PHIM</div>
+        <h3 class="feat-title">Dựng video 720p</h3>
+        <p class="feat-desc">Ghép ảnh và âm thanh đã duyệt thành video bằng FFmpeg; xem trước, tải MP4 và phụ đề SRT.</p>
+        <div style="margin-top:16px;"><span class="chip chip-o">FFmpeg</span><span class="chip chip-r">MP4 + SRT</span></div>
+      </div>
+
+      <div class="feat-card reveal">
+        <div class="feature-analytics-layout">
+          <div>
+            <div class="feat-icon">05 / PHÂN TÍCH</div>
+            <h3 class="feat-title">Analytics &amp; gợi ý nội dung</h3>
+            <p class="feat-desc">Nhập số liệu thủ công hoặc CSV, kết nối tài khoản nền tảng nếu đã cấu hình OAuth, rồi yêu cầu AI đề xuất tập tiếp theo.</p>
+            <div style="margin-top:16px;"><span class="chip chip-g">CSV</span><span class="chip chip-b">OAuth tùy cấu hình</span><span class="chip chip-v">Gợi ý AI</span></div>
+          </div>
+            <div style="background:var(--ink2);border-radius:8px;padding:20px;border:1px solid var(--border);min-width:200px;">
+            <div style="font-size:.75rem;color:var(--muted);font-weight:500;margin-bottom:14px;">Dữ liệu minh họa</div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:60px;margin-bottom:10px;">
+              <div style="flex:1;border-radius:2px;background:#34322e;height:40%;"></div>
+              <div style="flex:1;border-radius:2px;background:#3d3a34;height:60%;"></div>
+              <div style="flex:1;border-radius:2px;background:#454139;height:50%;"></div>
+              <div style="flex:1;border-radius:2px;background:#514a3c;height:75%;"></div>
+              <div style="flex:1;border-radius:2px;background:#695a40;height:65%;"></div>
+              <div style="flex:1;border-radius:2px;background:var(--gold);height:100%;"></div>
+            </div>
+            <div style="font-size:.75rem;color:var(--secondary);">Lượt xem theo ngày</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<div class="divider" style="position:relative;z-index:2;margin:0 32px;"></div>
+
+<!-- WORKFLOW -->
+<section class="section" id="workflow">
+  <div class="container-sm">
+      <div class="section-intro reveal">
+      <div class="s-label">Quy trình sản xuất</div>
+      <h2 class="display-sm">Từ ý tưởng<br/><span class="gt-gold">đến bản dựng</span></h2>
+      <p>Các bước trong CINAI Studio, từ nội dung đầu tiên đến video thử nghiệm.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:0;">
+
+      <div class="step reveal">
+        <div class="step-line"></div>
+        <div class="step-num" style="background:linear-gradient(135deg,#5b52f0,#818cf8);box-shadow:0 8px 30px rgba(91,82,240,.4);">01</div>
+        <div class="step-body">
+          <h3 class="step-title">Nhập ý tưởng</h3>
+          <p class="step-desc">Nhập mô tả ý tưởng bằng văn bản, chọn provider AI đã cấu hình và xem các concept được đề xuất.</p>
+          <div style="margin-top:12px;"><span class="chip chip-v">Ý tưởng văn bản</span><span class="chip chip-b">Gemini / Grok</span></div>
+        </div>
+      </div>
+
+      <div class="step reveal reveal-delay-1">
+        <div class="step-line"></div>
+        <div class="step-num" style="background:linear-gradient(135deg,#8b5cf6,#ec4899);box-shadow:0 8px 30px rgba(139,92,246,.4);">02</div>
+        <div class="step-body">
+          <h3 class="step-title">Viết và chỉnh sửa kịch bản</h3>
+          <p class="step-desc">Tạo Story Bible và kịch bản theo dự án, sau đó xem, chỉnh sửa và lưu nội dung trước khi chuyển sang phân cảnh.</p>
+          <div style="margin-top:12px;"><span class="chip chip-v">Story Bible</span><span class="chip chip-b">Lưu phiên bản</span></div>
+        </div>
+      </div>
+
+      <div class="step reveal reveal-delay-2">
+        <div class="step-line"></div>
+        <div class="step-num" style="background:linear-gradient(135deg,#06b6d4,#5b52f0);box-shadow:0 8px 30px rgba(6,182,212,.35);">03</div>
+        <div class="step-body">
+          <h3 class="step-title">Tạo hình ảnh và âm thanh</h3>
+          <p class="step-desc">Tạo ảnh và giọng đọc cho từng cảnh bằng dịch vụ đã cấu hình; xem trạng thái, duyệt và thử lại khi cần.</p>
+          <div style="margin-top:12px;"><span class="chip chip-g">Ảnh theo prompt</span><span class="chip chip-o">Edge TTS</span></div>
+        </div>
+      </div>
+
+      <div class="step reveal reveal-delay-3">
+        <div class="step-line"></div>
+        <div class="step-num" style="background:linear-gradient(135deg,#f97316,#fb7185);box-shadow:0 8px 30px rgba(249,115,22,.35);">04</div>
+        <div class="step-body">
+          <h3 class="step-title">Dựng phim</h3>
+          <p class="step-desc">Dựng video từ ảnh và âm thanh đã duyệt bằng FFmpeg, sau đó xem trước hoặc tải video MP4 và phụ đề SRT.</p>
+          <div style="margin-top:12px;"><span class="chip chip-r">720p</span><span class="chip chip-b">FFmpeg</span><span class="chip chip-g">SRT</span></div>
+        </div>
+      </div>
+
+      <div class="step reveal reveal-delay-4">
+        <div class="step-num" style="background:linear-gradient(135deg,#10b981,#22d3ee);box-shadow:0 8px 30px rgba(16,185,129,.35);">05</div>
+        <div class="step-body">
+          <h3 class="step-title">Theo dõi hiệu quả</h3>
+          <p class="step-desc">Nhập số liệu hiệu quả theo biểu mẫu hoặc CSV, đồng bộ nền tảng đã kết nối và nhận gợi ý AI dựa trên dữ liệu.</p>
+          <div style="margin-top:12px;"><span class="chip chip-o">CSV</span><span class="chip chip-v">Đồng bộ tùy quyền</span><span class="chip chip-g">Gợi ý AI</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- SHOWCASE -->
+<section class="section" id="showcase" style="padding-top:80px;">
+  <div class="container">
+    <div class="section-intro reveal">
+      <div class="s-label">Concept minh họa</div>
+      <h2 class="display-sm">Bốn hướng kể chuyện<br/><span class="gt-cool">cho màn ảnh</span></h2>
+      <p>Các video minh họa dưới đây được gắn trực tiếp vào trang showcase.</p>
+    </div>
+    <div class="showcase-grid reveal">
+      <article class="poster poster--space">
+        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
+          <source src="/public/video/galaxy.mp4" type="video/mp4">
+        </video>
+        <span class="poster-index">01 / 04</span>
+        <span class="poster-genre">Khoa học viễn tưởng</span>
+        <div><h3 class="poster-title">Chinh phục thiên hà</h3><p class="poster-note">Video minh họa</p></div>
+      </article>
+      <article class="poster poster--summer">
+        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
+          <source src="/public/video/summer-drama.mp4" type="video/mp4">
+        </video>
+        <span class="poster-index">02 / 04</span>
+        <span class="poster-genre">Chính kịch</span>
+        <div><h3 class="poster-title">Mùa hạ cuối cùng</h3><p class="poster-note">Video minh họa</p></div>
+      </article>
+      <article class="poster poster--forest">
+        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
+          <source src="/public/video/mysterious-forest.mp4" type="video/mp4">
+        </video>
+        <span class="poster-index">03 / 04</span>
+        <span class="poster-genre">Phiêu lưu</span>
+        <div><h3 class="poster-title">Rừng huyền bí</h3><p class="poster-note">Video minh họa</p></div>
+      </article>
+      <article class="poster poster--ocean">
+        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
+          <source src="/public/video/blue-ocean.mp4" type="video/mp4">
+        </video>
+        <span class="poster-index">04 / 04</span>
+        <span class="poster-genre">Hoạt hình</span>
+        <div><h3 class="poster-title">Đại dương xanh</h3><p class="poster-note">Video minh họa</p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- TESTIMONIALS -->
+<section class="section">
+  <div class="container-sm section-intro">
+    <div class="s-label">Giai đoạn thử nghiệm</div>
+    <h2 class="display-sm">Một sản phẩm<br/><span class="gt-main">đang được hoàn thiện</span></h2>
+    <p>CINAI chưa có dữ liệu đánh giá người dùng đã xác minh. Các video showcase trên trang chỉ dùng để minh họa giao diện.</p>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section class="section" id="pricing" style="background:rgba(255,255,255,.01);">
+  <div class="container">
+    <div class="section-intro reveal">
+      <div class="s-label">Bảng giá</div>
+      <h2 class="display-sm">Các gói sử dụng<br/><span class="gt-gold">CINAI Studio</span></h2>
+      <p>Bảng giá đang được hoàn thiện. Gói thử nghiệm hiện chưa thu phí; các gói trả phí chưa mở đăng ký.</p>
+    </div>
+    <div class="pricing-grid">
+      <article class="price-card reveal">
+        <div class="price-badge" style="position:static;align-self:flex-start;">Bản thử nghiệm</div>
+        <h3 style="font-size:1.25rem;margin-bottom:8px;">Beta</h3>
+        <div class="price-val gt-main" style="font-size:2rem;">Miễn phí</div>
+        <p class="price-period">Trong giai đoạn thử nghiệm</p>
+        <div class="price-divider"></div>
+        <div class="price-features">
+          <div class="price-feature"><span class="pf-check on">✓</span>Tạo dự án, phát triển kịch bản và phân cảnh</div>
+          <div class="price-feature"><span class="pf-check on">✓</span>AI và media khi nhà cung cấp được cấu hình</div>
+          <div class="price-feature"><span class="pf-check on">✓</span>Dựng video thử nghiệm đến 720p</div>
+        </div>
+        <a href="/#studio" class="btn btn-hero" style="margin-top:22px;padding:13px 24px;">Dùng bản Beta</a>
+      </article>
+      <article class="price-card reveal reveal-delay-1">
+        <div class="price-badge" style="position:static;align-self:flex-start;">Dự kiến</div>
+        <h3 style="font-size:1.25rem;margin-bottom:8px;">Creator</h3>
+        <div class="price-val gt-main" style="font-size:2rem;">Sắp ra mắt</div>
+        <p class="price-period">Giá và quyền lợi sẽ được công bố</p>
+        <div class="price-divider"></div>
+        <div class="price-features">
+          <div class="price-feature"><span class="pf-check off">·</span>Gói trả phí chưa mở đăng ký</div>
+          <div class="price-feature"><span class="pf-check off">·</span>Giới hạn sử dụng chưa được công bố</div>
+          <div class="price-feature"><span class="pf-check off">·</span>Thanh toán chưa được tích hợp</div>
+        </div>
+        <p class="pricing-note">Thông tin gói sẽ cập nhật khi các tính năng và mức phí được xác định.</p>
+      </article>
+      <article class="price-card reveal reveal-delay-2">
+        <div class="price-badge" style="position:static;align-self:flex-start;">Dự kiến</div>
+        <h3 style="font-size:1.25rem;margin-bottom:8px;">Studio</h3>
+        <div class="price-val gt-main" style="font-size:2rem;">Sắp ra mắt</div>
+        <p class="price-period">Giá và quyền lợi sẽ được công bố</p>
+        <div class="price-divider"></div>
+        <div class="price-features">
+          <div class="price-feature"><span class="pf-check off">·</span>Gói trả phí chưa mở đăng ký</div>
+          <div class="price-feature"><span class="pf-check off">·</span>Quyền lợi dành cho nhóm chưa công bố</div>
+          <div class="price-feature"><span class="pf-check off">·</span>Thanh toán chưa được tích hợp</div>
+        </div>
+        <p class="pricing-note">Thông tin gói sẽ cập nhật khi các tính năng và mức phí được xác định.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="section" id="faq" style="padding-top:80px;">
+  <div class="container-sm">
+    <div style="text-align:center;margin-bottom:56px;" class="reveal">
+      <div class="s-label">FAQ</div>
+      <h2 class="display-sm" style="font-size:clamp(1.8rem,4vw,3rem);">Câu hỏi thường gặp</h2>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <details class="faq reveal"><summary>CINAI có hỗ trợ tiếng Việt không? <span class="faq-plus">+</span></summary><div class="faq-body">Giao diện và luồng viết nội dung hướng tới tiếng Việt. Chất lượng nội dung AI phụ thuộc provider/model bạn cấu hình; giọng đọc dùng Edge TTS khi dịch vụ hoạt động.</div></details>
+      <details class="faq reveal reveal-delay-1"><summary>Tôi có thể sử dụng thương mại nội dung tạo ra không? <span class="faq-plus">+</span></summary><div class="faq-body">Hãy kiểm tra điều khoản của từng nhà cung cấp AI và quyền đối với dữ liệu đầu vào. Chỉ sử dụng nội dung bạn tự tạo hoặc có quyền sử dụng; CINAI không cam kết quyền thương mại thay cho nhà cung cấp.</div></details>
+      <details class="faq reveal reveal-delay-2"><summary>Cần cấu hình gì để dùng AI và tạo media? <span class="faq-plus">+</span></summary><div class="faq-body">Cần cấu hình khóa của provider tương ứng trong backend. Ảnh AI cần Stability; giọng đọc cần Edge TTS; video cần FFmpeg và ảnh/âm thanh đã duyệt. Bạn cũng có thể tải media của mình lên Studio để đưa vào dự án.</div></details>
+      <details class="faq reveal reveal-delay-3"><summary>CINAI có gói trả phí hoặc giới hạn sử dụng không? <span class="faq-plus">+</span></summary><div class="faq-body">Chưa. Website hiện chưa triển khai thanh toán, gói thuê bao hoặc giới hạn theo gói.</div></details>
+      <details class="faq reveal reveal-delay-4"><summary>CINAI có thể đăng video lên mạng xã hội không? <span class="faq-plus">+</span></summary><div class="faq-body">Studio có thể gửi video đã render lên YouTube, TikTok, Facebook Page hoặc Instagram Reels khi bạn kết nối tài khoản và ứng dụng OAuth đã được cấp đúng quyền. Nền tảng có thể yêu cầu duyệt ứng dụng, loại tài khoản phù hợp và xác nhận riêng tư trước khi đăng. Chức năng không hoạt động cho tới khi chủ website cấu hình OAuth.</div></details>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <div class="cta-bg"></div>
+  <div style="position:relative;z-index:2;max-width:760px;margin:0 auto;" class="reveal">
+    <h2 class="display" style="margin-bottom:24px;">Bắt đầu từ<br/><span class="gt-main">một ý tưởng phim</span></h2>
+    <p style="color:var(--secondary);font-size:1.05rem;line-height:1.75;margin-bottom:32px;max-width:520px;margin-left:auto;margin-right:auto;">Tạo tài khoản để lưu dự án và thử quy trình làm phim trong CINAI Studio.</p>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:16px;">
+      <a href="/#studio" class="btn btn-hero">Mở CINAI Studio</a>
+      <p style="font-size:.82rem;color:var(--muted);">Cần cấu hình dịch vụ tương ứng để dùng AI và media</p>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer style="position:relative;z-index:2;padding:64px 32px 40px;border-top:1px solid var(--border);">
+  <div class="container">
+    <div style="display:grid;grid-template-columns:2.5fr 1fr 1fr 1fr;gap:48px;margin-bottom:56px;">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+          <span class="logo-name" style="font-size:1.25rem;">CINAI</span>
+        </div>
+        <p style="color:var(--muted);font-size:.875rem;line-height:1.8;max-width:300px;">Không gian hỗ trợ phát triển kịch bản, chuẩn bị tư liệu và dựng phim thử nghiệm.</p>
+          <p style="color:var(--muted);font-size:.82rem;margin-top:16px;">Kênh mạng xã hội chưa được thiết lập.</p>
+      </div>
+      <div>
+        <div class="footer-heading" style="font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#e0e0f8;margin-bottom:20px;">Sản phẩm</div>
+        <div style="display:flex;flex-direction:column;gap:13px;">
+          <a href="#workflow" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Viết kịch bản</a>
+          <a href="#features" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Tạo ảnh và giọng đọc</a>
+          <a href="#features" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Dựng video 720p</a>
+          <a href="#features" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Analytics và gợi ý AI</a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-heading" style="font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#e0e0f8;margin-bottom:20px;">Tài nguyên</div>
+        <div style="display:flex;flex-direction:column;gap:13px;">
+          <a href="#faq" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Câu hỏi thường gặp</a>
+          <a href="/docs" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Tài liệu API</a>
+          <a href="/#studio" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Mở CINAI Studio</a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-heading" style="font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#e0e0f8;margin-bottom:20px;">Công ty</div>
+        <div style="display:flex;flex-direction:column;gap:13px;">
+          <a href="#hero" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Về CINAI</a>
+          <span style="color:var(--muted);font-size:.875rem;">Tuyển dụng chưa được công bố</span>
+          <a href="/legal#contact" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Thông tin liên hệ (bản nháp)</a>
+        </div>
+      </div>
+    </div>
+    <div class="divider" style="margin-bottom:28px;"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div style="color:var(--muted);font-size:.8rem;">© 2026 CINAI Platform · Phát triển tại Việt Nam</div>
+      <div style="color:var(--muted);font-size:.8rem;display:flex;gap:20px;">
+        <a href="/legal#privacy" style="color:var(--muted);">Quyền riêng tư (bản nháp)</a>
+        <a href="/legal#terms" style="color:var(--muted);">Điều khoản (bản nháp)</a>
+        <a href="/legal#cookies" style="color:var(--muted);">Cookie (bản nháp)</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+const io=new IntersectionObserver(e=>{e.forEach(el=>{if(el.isIntersecting)el.target.classList.add('up');});},{threshold:.1});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+const nav=document.getElementById('nav');
+window.addEventListener('scroll',()=>nav.classList.toggle('scrolled',window.scrollY>40));
+const menuToggle=document.querySelector('.menu-toggle');
+const navLinks=document.getElementById('main-nav-links');
+menuToggle.addEventListener('click',()=>{
+  const isExpanded=menuToggle.getAttribute('aria-expanded')==='true';
+  menuToggle.setAttribute('aria-expanded',String(!isExpanded));
+  navLinks.classList.toggle('open',!isExpanded);
+});
+navLinks.addEventListener('click',event=>{
+  if(event.target.closest('a')){
+    menuToggle.setAttribute('aria-expanded','false');
+    navLinks.classList.remove('open');
+  }
+});
+
+document.querySelectorAll('a[href^="#"]').forEach(a=>{
+  a.addEventListener('click',e=>{const t=document.querySelector(a.getAttribute('href'));if(t){e.preventDefault();t.scrollIntoView({behavior:'smooth'});}});
+});
+
+document.querySelectorAll('.faq').forEach(f=>{
+  f.addEventListener('toggle',()=>{f.querySelector('.faq-plus').textContent=f.open?'−':'+';});
+});
+</script>
+</div>
+<iframe id="cinai-studio-frame" title="CINAI Studio"></iframe>
+<script>
+updateStudioRoute();
+</script>
+</body>
+</html>

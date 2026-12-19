@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chính sách & liên hệ — CINAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <!-- Interface direction adapted from Unslop by @heydamir, CC BY 4.0 -->
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f4f1e9;
+      --surface: #fbf9f4;
+      --line: #d9d3c8;
+      --text: #28251f;
+      --muted: #625c53;
+      --accent: #80551f;
+      --warning: #f1e6cf;
+      --warning-line: #b98c4a;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+    body { margin: 0; background: var(--paper); color: var(--text); font: 16px/1.75 'DM Sans', sans-serif; }
+    a { color: var(--accent); }
+    header, main, footer { width: min(920px, calc(100% - 48px)); margin-inline: auto; }
+    header { padding: 32px 0 20px; }
+    .brand { display: inline-block; color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; }
+    .brand:hover { color: var(--accent); }
+    h1, h2 { font-family: 'Newsreader', Georgia, serif; font-weight: 400; }
+    h1 { margin: 22px 0 24px; font-size: 48px; line-height: 1.08; }
+    h2 { margin: 0 0 20px; font-size: 30px; line-height: 1.2; }
+    .draft { padding: 16px 20px; border-left: 4px solid var(--warning-line); background: var(--warning); color: #49391f; }
+    .draft strong { color: #39290f; }
+    nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 24px; margin: 0; padding: 16px 0; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--paper); }
+    nav a { flex: 0 0 auto; padding: 0; color: var(--muted); font-size: 14px; text-decoration: none; white-space: nowrap; }
+    nav a:hover, nav a:focus-visible { color: var(--accent); }
+    main { padding-top: 12px; }
+    section { scroll-margin-top: 72px; margin: 0; padding: 32px 0; border-bottom: 1px solid var(--line); }
+    p { margin: 12px 0; color: var(--muted); }
+    strong { color: var(--text); font-weight: 600; }
+    ul { padding-left: 22px; }
+    li { margin: 10px 0; padding-left: 4px; color: var(--muted); }
+    .placeholder { color: #674718; font-weight: 600; background: #ede2cc; overflow-wrap: anywhere; }
+    code { padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font-size: .9em; }
+    footer { margin-top: 24px; padding: 20px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    @media (max-width: 600px) {
+      header, main, footer { width: min(100% - 32px, 920px); }
+      header { padding-top: 24px; }
+      h1 { margin: 20px 0; font-size: 40px; }
+      h2 { font-size: 26px; }
+      .draft { padding: 14px 16px; }
+      nav { gap: 18px; }
+      section { padding: 24px 0; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">← CINAI</a>
+    <h1>Chính sách & thông tin</h1>
+    <div class="draft"><strong>BẢN NHÁP — CHƯA ĐƯỢC DUYỆT PHÁP LÝ.</strong> Nội dung dưới đây để rà soát nội bộ, chưa phải cam kết chính thức và không nên được coi là đã công bố cho người dùng.</div>
+    <nav aria-label="Mục chính sách">
+      <a href="#privacy">Quyền riêng tư</a><a href="#terms">Điều khoản</a><a href="#cookies">Cookie</a><a href="#contact">Liên hệ</a>
+    </nav>
+  </header>
+  <main>
+    <section id="privacy">
+      <h2>Dự thảo chính sách quyền riêng tư</h2>
+      <p><strong>Đơn vị vận hành:</strong> <span class="placeholder">[BỔ SUNG TÊN CÁ NHÂN/TỔ CHỨC VẬN HÀNH VÀ ĐỊA CHỈ]</span>.</p>
+      <p>CINAI có thể xử lý thông tin tài khoản (email hoặc số điện thoại đã xác minh, tên hiển thị), nội dung dự án do người dùng lưu, tệp media tải lên/tạo ra, và số liệu analytics do người dùng nhập hoặc yêu cầu đồng bộ.</p>
+      <ul>
+        <li>Thông tin được dùng để xác thực, lưu và hiển thị dự án, thực hiện yêu cầu AI/media mà người dùng chủ động gửi, và cung cấp các tính năng analytics.</li>
+        <li>Khi người dùng yêu cầu dịch vụ AI hoặc media của bên thứ ba, nội dung liên quan có thể được gửi tới nhà cung cấp tương ứng để xử lý theo điều khoản và chính sách của họ. Chỉ cấu hình các nhà cung cấp mà đơn vị vận hành chấp thuận.</li>
+        <li>Token OAuth mạng xã hội được lưu dưới dạng mã hóa trong cơ sở dữ liệu ứng dụng. Người dùng có thể ngắt kết nối trong Studio; cần xác minh quy trình xóa token và dữ liệu liên quan trước khi phát hành chính sách chính thức.</li>
+        <li>Thời hạn lưu trữ, quy trình yêu cầu truy cập/chỉnh sửa/xóa dữ liệu, đầu mối xử lý khiếu nại và cơ sở pháp lý vẫn cần đơn vị vận hành quyết định và được tư vấn pháp lý rà soát.</li>
+      </ul>
+      <p><strong>Đầu mối quyền riêng tư:</strong> <span class="placeholder">[BỔ SUNG EMAIL QUYỀN RIÊNG TƯ]</span>.</p>
+    </section>
+    <section id="terms">
+      <h2>Dự thảo điều khoản sử dụng</h2>
+      <ul>
+        <li>Người dùng chỉ tải lên hoặc gửi nội dung mà mình sở hữu hoặc có quyền sử dụng; người dùng chịu trách nhiệm kiểm tra quyền, luật áp dụng và điều khoản của các nhà cung cấp AI/mạng xã hội.</li>
+        <li>Nội dung do AI tạo cần được người dùng xem xét trước khi sử dụng hoặc công bố. CINAI không bảo đảm tính chính xác, tính độc quyền hay khả năng khai thác thương mại của nội dung do nhà cung cấp tạo ra.</li>
+        <li>Kết nối tài khoản mạng xã hội chỉ thực hiện khi người dùng cấp quyền; việc đăng tải phụ thuộc quyền API, kiểm duyệt ứng dụng, giới hạn và điều khoản hiện hành của từng nền tảng.</li>
+        <li>Thanh toán, gói thuê bao và giới hạn sử dụng chưa được triển khai. Không nhập thông tin thẻ hoặc thực hiện thanh toán qua website này.</li>
+        <li>Đơn vị vận hành cần bổ sung điều khoản chấm dứt tài khoản, xử lý nội dung bị vi phạm, giới hạn trách nhiệm, luật áp dụng và cơ chế giải quyết tranh chấp trước khi công bố.</li>
+      </ul>
+      <p><strong>Ngày hiệu lực dự kiến:</strong> <span class="placeholder">[CHỈ ĐIỀN SAU KHI DUYỆT VÀ CÔNG BỐ]</span>.</p>
+    </section>
+    <section id="cookies">
+      <h2>Dự thảo thông báo cookie</h2>
+      <p>CINAI sử dụng cookie xác thực tên <code>cinai_access_token</code> để duy trì phiên đăng nhập. Cookie được đặt với thuộc tính HttpOnly và SameSite=Lax, Secure khi website chạy qua HTTPS; thời hạn mặc định hiện tại là 24 giờ. Đăng xuất sẽ yêu cầu xóa cookie.</p>
+      <p>Chưa xác nhận việc dùng cookie phân tích/quảng cáo hoặc dịch vụ bên thứ ba khác; cần rà soát cấu hình triển khai và bổ sung lựa chọn/ thông báo phù hợp trước khi phát hành.</p>
+    </section>
+    <section id="contact">
+      <h2>Liên hệ CINAI</h2>
+      <p><strong>Hỗ trợ:</strong> <span class="placeholder">[BỔ SUNG EMAIL HỖ TRỢ]</span></p>
+      <p><strong>Đơn vị vận hành/địa chỉ:</strong> <span class="placeholder">[BỔ SUNG THÔNG TIN ĐÃ XÁC MINH]</span></p>
+      <p>Không gửi mật khẩu, mã OTP, khóa API hoặc token mạng xã hội qua email hỗ trợ.</p>
+    </section>
+  </main>
+  <footer>Bản nháp được tạo để hoàn thiện sản phẩm CINAI; cần thay các trường trong ngoặc vuông và được rà soát trước khi công bố.</footer>
+</body>
+</html>
