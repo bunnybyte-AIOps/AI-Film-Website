@@ -4,6 +4,15 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CINAI — AI Film Co-Creation Platform</title>
+  <meta name="description" content="Phát triển ý tưởng, viết kịch bản, tạo phân cảnh và dựng video thử nghiệm cùng CINAI Studio.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:title" content="CINAI — Xưởng phim AI">
+  <meta property="og:description" content="Phát triển ý tưởng, viết kịch bản, tạo phân cảnh và dựng video thử nghiệm cùng CINAI Studio.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="CINAI — Xưởng phim AI">
+  <meta name="twitter:description" content="Phát triển ý tưởng, viết kịch bản, tạo phân cảnh và dựng video thử nghiệm cùng CINAI Studio.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23171715'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial,sans-serif' font-size='40' font-weight='700' fill='%23ebd2a4'%3EC%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet"/>
@@ -170,6 +179,10 @@
     .poster-video { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
     .poster::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,10,9,.18), rgba(10,10,9,.82)); }
     .poster > * { position: relative; z-index: 1; }
+    .poster-play { position: absolute !important; top: 50%; left: 50%; z-index: 2 !important; transform: translate(-50%, -50%); padding: 10px 14px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: rgba(17,17,16,.88); font: 500 13px 'DM Sans', sans-serif; cursor: pointer; }
+    .poster-play:hover { border-color: rgba(239,233,222,.28); background: var(--raised); }
+    .poster-play:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+    .poster-play[hidden] { display: none; }
     .poster--space { background: #191b1e; }
     .poster--summer { background: #211b19; }
     .poster--forest { background: #191c18; }
@@ -744,35 +757,39 @@
     </div>
     <div class="showcase-grid reveal">
       <article class="poster poster--space">
-        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
-          <source src="/public/video/galaxy.mp4" type="video/mp4">
+        <video class="poster-video" muted loop playsinline preload="none" aria-hidden="true">
+          <source data-src="/public/video/optimized/galaxy.mp4" type="video/mp4">
         </video>
         <span class="poster-index">01 / 04</span>
         <span class="poster-genre">Khoa học viễn tưởng</span>
+        <button class="poster-play" type="button" aria-label="Phát video Chinh phục thiên hà">▶ Xem video</button>
         <div><h3 class="poster-title">Chinh phục thiên hà</h3><p class="poster-note">Video minh họa</p></div>
       </article>
       <article class="poster poster--summer">
-        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
-          <source src="/public/video/summer-drama.mp4" type="video/mp4">
+        <video class="poster-video" muted loop playsinline preload="none" aria-hidden="true">
+          <source data-src="/public/video/optimized/summer-drama.mp4" type="video/mp4">
         </video>
         <span class="poster-index">02 / 04</span>
         <span class="poster-genre">Chính kịch</span>
+        <button class="poster-play" type="button" aria-label="Phát video Mùa hạ cuối cùng">▶ Xem video</button>
         <div><h3 class="poster-title">Mùa hạ cuối cùng</h3><p class="poster-note">Video minh họa</p></div>
       </article>
       <article class="poster poster--forest">
-        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
-          <source src="/public/video/mysterious-forest.mp4" type="video/mp4">
+        <video class="poster-video" muted loop playsinline preload="none" aria-hidden="true">
+          <source data-src="/public/video/optimized/mysterious-forest.mp4" type="video/mp4">
         </video>
         <span class="poster-index">03 / 04</span>
         <span class="poster-genre">Phiêu lưu</span>
+        <button class="poster-play" type="button" aria-label="Phát video Rừng huyền bí">▶ Xem video</button>
         <div><h3 class="poster-title">Rừng huyền bí</h3><p class="poster-note">Video minh họa</p></div>
       </article>
       <article class="poster poster--ocean">
-        <video class="poster-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true">
-          <source src="/public/video/blue-ocean.mp4" type="video/mp4">
+        <video class="poster-video" muted loop playsinline preload="none" aria-hidden="true">
+          <source data-src="/public/video/optimized/blue-ocean.mp4" type="video/mp4">
         </video>
         <span class="poster-index">04 / 04</span>
         <span class="poster-genre">Hoạt hình</span>
+        <button class="poster-play" type="button" aria-label="Phát video Đại dương xanh">▶ Xem video</button>
         <div><h3 class="poster-title">Đại dương xanh</h3><p class="poster-note">Video minh họa</p></div>
       </article>
     </div>
@@ -922,6 +939,33 @@
 <script>
 const io=new IntersectionObserver(e=>{e.forEach(el=>{if(el.isIntersecting)el.target.classList.add('up');});},{threshold:.1});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+const showcaseVideos=document.querySelectorAll('.poster-video');
+const videoObserver=new IntersectionObserver(entries=>{
+  entries.forEach(entry=>{if(!entry.isIntersecting) entry.target.pause();});
+});
+showcaseVideos.forEach(video=>videoObserver.observe(video));
+document.querySelectorAll('.poster-play').forEach(button=>{
+  button.addEventListener('click',()=>{
+    const video=button.closest('.poster').querySelector('.poster-video');
+    const source=video.querySelector('source');
+    if(!source.hasAttribute('src')){
+      source.src=source.dataset.src;
+      video.load();
+    }
+    video.controls=true;
+    video.removeAttribute('aria-hidden');
+    video.setAttribute('aria-label',button.getAttribute('aria-label').replace('Phát video ','Video '));
+    const playback=video.play();
+    if(playback) playback.then(()=>{
+      button.hidden=true;
+    }).catch(error=>{
+      video.controls=false;
+      video.setAttribute('aria-hidden','true');
+      if(error.name!=='NotAllowedError'&&error.name!=='AbortError') console.error('Showcase video could not play.',error);
+    });
+  });
+});
 
 const nav=document.getElementById('nav');
 window.addEventListener('scroll',()=>nav.classList.toggle('scrolled',window.scrollY>40));

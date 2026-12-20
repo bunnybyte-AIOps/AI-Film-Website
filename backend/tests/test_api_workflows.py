@@ -602,7 +602,8 @@ class ApiWorkflowTests(unittest.TestCase):
         legal = self.client.get("/legal")
         self.assertEqual(legal.status_code, 200, legal.text)
         self.assertIn("BẢN NHÁP", legal.text)
-        self.assertIn("[BỔ SUNG EMAIL HỖ TRỢ]", legal.text)
+        self.assertIn("Cá nhân phát triển dự án", legal.text)
+        self.assertIn("thanhthaozzz28@gmail.com", legal.text)
 
     def test_scene_can_be_created_for_selected_episode_and_updated(self) -> None:
         created = self.client.post(
