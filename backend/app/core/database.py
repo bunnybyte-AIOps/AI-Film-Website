@@ -33,7 +33,22 @@ class _PostgresCursor:
             normalized = normalized.replace("INSERT OR IGNORE INTO", "INSERT INTO", 1)
             normalized = normalized.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
 
-        if normalized.lstrip().upper().startswith("INSERT ") and " RETURNING " not in normalized.upper():
+        insert_table = re.match(
+            r'INSERT\s+INTO\s+(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))',
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        table_name = (
+            (insert_table.group(1) or insert_table.group(2)).lower()
+            if insert_table
+            else None
+        )
+        # user_credits is keyed by user_id and has no synthetic id column.
+        if (
+            normalized.lstrip().upper().startswith("INSERT ")
+            and " RETURNING " not in normalized.upper()
+            and table_name != "user_credits"
+        ):
             normalized = normalized.rstrip().rstrip(";") + " RETURNING id"
             captures_id = True
         else:

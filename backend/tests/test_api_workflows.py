@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.core.config import _configured_key, settings
-from app.core.database import get_db, initialize_database
+from app.core.database import _PostgresCursor, get_db, initialize_database
 from app.core.security import hash_password
 from app.api import social_routes
 from app.main import app
@@ -21,6 +21,36 @@ from app.services.gemini_service import GeminiAPIError, gemini_orchestrator
 from app.services.groq_service import groq_orchestrator
 from app.services.grok_service import grok_orchestrator
 from app.services.otp_delivery import OTPDeliveryError
+
+
+class PostgresDatabaseAdapterTests(unittest.TestCase):
+    def test_user_credits_insert_does_not_return_nonexistent_id_column(self) -> None:
+        cursor = MagicMock()
+        cursor.rowcount = 1
+        adapter = _PostgresCursor(cursor)
+
+        adapter.execute(
+            "INSERT OR IGNORE INTO user_credits (user_id) VALUES (?)",
+            (1,),
+        )
+
+        query = cursor.execute.call_args.args[0]
+        self.assertIn("ON CONFLICT DO NOTHING", query)
+        self.assertNotIn("RETURNING id", query)
+        self.assertIsNone(adapter.lastrowid)
+        cursor.fetchone.assert_not_called()
+
+    def test_regular_insert_still_captures_generated_id(self) -> None:
+        cursor = MagicMock()
+        cursor.rowcount = 1
+        cursor.fetchone.return_value = {"id": 42}
+        adapter = _PostgresCursor(cursor)
+
+        adapter.execute("INSERT INTO projects (title) VALUES (?)", ("Test",))
+
+        query = cursor.execute.call_args.args[0]
+        self.assertIn("RETURNING id", query)
+        self.assertEqual(adapter.lastrowid, 42)
 
 
 class SocialProviderAdapterTests(unittest.TestCase):
