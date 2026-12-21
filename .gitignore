@@ -13,7 +13,7 @@
 # Editor and local experiment files
 .agents/
 .vscode/
-tools/
+/tools/
 
 # Local database and generated media
 backend/*.db

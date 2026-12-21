@@ -2108,6 +2108,117 @@ async function renderProjectVideo() {
   }
 }
 
+function updateEngineSourceHint() {
+  const engineId = document.getElementById('video-engine-select')?.value;
+  const hint = document.getElementById('engine-source-hint');
+  if (!hint) return;
+  hint.hidden = engineId !== 'narratoai';
+  hint.textContent = engineId === 'narratoai'
+    ? (_readyRenderId
+      ? `NarratoAI sẽ biên tập video render #${_readyRenderId} gần nhất của dự án.`
+      : 'Hãy render video dự án trước khi dùng NarratoAI.')
+    : '';
+}
+
+async function startEngineVideo() {
+  if (!currentProjectId) return showToast('Chưa có dự án được chọn.', true);
+  const engineId = document.getElementById('video-engine-select')?.value;
+  const prompt = document.getElementById('video-engine-prompt')?.value.trim();
+  const confirmed = document.getElementById('engine-external-consent')?.checked;
+  const status = document.getElementById('engine-job-status');
+  const button = document.getElementById('engine-job-button');
+  const aspect = document.getElementById('video-engine-aspect')?.value || '9:16';
+  if (!engineId || !prompt || prompt.length < 8) {
+    return showToast('Nhập mô tả từ 8 ký tự trở lên.', true);
+  }
+  if (!confirmed) {
+    return showToast('Xác nhận xử lý nội dung qua dịch vụ AI bên ngoài.', true);
+  }
+  if (engineId === 'narratoai' && !_readyRenderId) {
+    return showToast('Render video dự án trước khi dùng NarratoAI.', true);
+  }
+
+  try {
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Đang gửi tác vụ tới engine…';
+    const request = {
+      engine_id: engineId,
+      prompt,
+      aspect_ratio: aspect,
+      confirm_external_processing: true,
+      ...(engineId === 'narratoai' ? { source_render_id: _readyRenderId } : {})
+    };
+    const job = await apiPost(
+      `/media/projects/${currentProjectId}/engine-jobs`,
+      request
+    );
+    if (status) status.textContent = `${job.message} Mã tác vụ CINAI: ${job.id}`;
+
+    let result = job;
+    for (let attempt = 0; attempt < 240; attempt += 1) {
+      await new Promise(resolve => window.setTimeout(resolve, 3000));
+      result = await apiGet(
+        `/media/projects/${currentProjectId}/engine-jobs/${job.id}`
+      );
+      if (status) {
+        status.textContent = `${result.message || 'Engine đang xử lý video.'} ${result.progress || 0}%`;
+      }
+      if (result.status === 'ready' || result.status === 'failed') break;
+    }
+
+    if (result.status === 'ready' && result.video_url) {
+      const video = document.getElementById('cinai-rendered-video');
+      if (video) {
+        video.src = result.video_url;
+        video.style.display = 'block';
+        video.load();
+      }
+      const download = document.getElementById('video-download-link');
+      if (download) {
+        download.href = result.video_url;
+        download.download = `cinai-${engineId}-${job.id}.mp4`;
+        download.style.display = 'block';
+      }
+      const placeholder = document.getElementById('video-preview-placeholder');
+      if (placeholder) placeholder.style.display = 'none';
+      const publishForm = document.getElementById('social-publish-form');
+      if (publishForm) publishForm.hidden = true;
+      if (status) status.textContent = 'Video đã hoàn tất. Có thể xem hoặc tải xuống.';
+    } else if (result.status === 'failed') {
+      throw new Error(result.error_message || 'Engine không thể hoàn tất video.');
+    } else {
+      if (status) status.textContent = 'Tác vụ vẫn đang chạy. Bạn có thể tải lại trang sau.';
+    }
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    showToast(error.message, true);
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function loadEngineCapabilities() {
+  const status = document.getElementById('engine-config-status');
+  if (!status) return;
+  try {
+    const response = await apiGet('/media/engine-capabilities');
+    const labels = {
+      moneyprinterturbo: 'MoneyPrinterTurbo',
+      agnes: 'Agnes',
+      shortdeck: 'ShortDeck',
+      narratoai: 'NarratoAI'
+    };
+    const available = response.engines
+      .filter(engine => engine.configured)
+      .map(engine => labels[engine.id]);
+    status.textContent = available.length
+      ? `Engine đã cấu hình: ${available.join(', ')}`
+      : 'Chưa cấu hình engine ngoài. Cấu hình URL và service token ở backend để bật.';
+  } catch (error) {
+    status.textContent = `Không kiểm tra được engine: ${error.message}`;
+  }
+}
+
 async function loadMediaCapabilities() {
   const section = document.querySelector('#view-video-preview .glass');
   if (!section) return;
@@ -2136,6 +2247,7 @@ async function loadMediaCapabilities() {
   } catch (error) {
     status.textContent = `Không kiểm tra được media: ${error.message}`;
   }
+  await loadEngineCapabilities();
   await loadSocialPublishingForm();
 }
 
@@ -3266,12 +3378,17 @@ async function publishRenderedVideo(event) {
     .studio-sidebar > div:first-child { min-height: 72px; }
     .studio-sidebar > div:first-child a > div:last-child span:first-child { font-weight: 600 !important; font-size: 17px !important; letter-spacing: 0 !important; }
     .studio-sidebar > div:first-child a > div:last-child span:last-child { color: var(--muted) !important; font-size: 10px !important; font-weight: 400 !important; letter-spacing: .03em !important; text-transform: none !important; }
-    #studio-global-nav { gap: 3px !important; padding: 14px 12px !important; }
+    #studio-global-nav { gap: 3px !important; padding: 10px 12px !important; }
     .studio-nav-label { display: block !important; padding: 12px 8px 4px; color: var(--muted); font-size: 10px; font-weight: 500; }
+    #studio-global-nav > .studio-nav-label { margin: 8px 4px 2px; padding: 8px 4px 2px !important; }
     .nav-tab-btn.nav-text-tab { min-height: 34px; padding: 7px 8px; gap: 8px; font-size: 12px; }
     .nav-tab-btn.nav-text-tab > span:first-child { display: block; }
     .nav-tab-btn.nav-text-tab.active { background: var(--raised); border-color: var(--border); color: var(--text); box-shadow: none; }
     .nav-tab-btn.nav-text-tab .tab-badge { margin-left: auto; }
+    .nav-workflow-tab { position: relative; }
+    .nav-stage-number { width: 20px; height: 20px; flex: 0 0 20px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--surface); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .nav-workflow-tab.active::before { content: ""; position: absolute; top: 7px; bottom: 7px; left: 0; width: 2px; border-radius: 1px; background: var(--gold); }
+    .nav-workflow-tab.active .nav-stage-number { border-color: rgba(211,173,112,.24); color: var(--gold); background: rgba(211,173,112,.08); }
     .studio-sidebar > div:last-child { padding: 14px 16px !important; border-top-color: var(--border) !important; }
     .studio-topbar { min-height: 54px; height: auto; padding: 8px 16px; gap: 10px; overflow: visible; background: #111114; }
     .studio-global-project { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; min-width: 160px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); background: var(--surface); font: 12px 'DM Sans',sans-serif; text-align: left; cursor: pointer; }
@@ -3330,7 +3447,11 @@ async function publishRenderedVideo(event) {
     .tool-cards-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin: 0; }
     .tool-card { min-height: 214px; padding: 10px; border: 1px solid var(--card-border); border-radius: 9px; background: var(--card-bg); transition: border-color 150ms ease, background-color 150ms ease; }
     .tool-card:hover { transform: none; border-color: var(--card-border-hover); background: var(--card-hover-bg); box-shadow: none; }
-    .tool-card-cover { min-height: 76px; display: grid; place-items: center; margin-bottom: 9px; border: 1px solid rgba(235,232,223,.05); border-radius: 7px; color: var(--muted); background: #222127; }
+    .tool-card-cover { position: relative; aspect-ratio: 2 / 1; min-height: 112px; display: block; overflow: hidden; margin-bottom: 9px; border: 1px solid rgba(235,232,223,.08); border-radius: 7px; color: var(--muted); background: #141418; }
+    .tool-card-cover img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; transition: transform 280ms cubic-bezier(.22,1,.36,1), filter 220ms ease; }
+    .tool-card:hover .tool-card-cover img { transform: scale(1.045); filter: brightness(1.08); }
+    .tool-card-cover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgba(255,248,232,.07); pointer-events: none; }
+    .tool-card-cover.tool-card-cover-fallback { display: grid; place-items: center; }
     .tool-card-cover-icon { color: #c4b8a4; font-size: 22px; }
     .tool-card-header { display: flex; justify-content: flex-end; margin-bottom: 5px; }
     .tool-card-icon { display: none; }
@@ -3766,22 +3887,56 @@ async function publishRenderedVideo(event) {
     </div>
 
     <!-- Navigation List: 9 screens from syllabus -->
-    <div id="studio-global-nav" style="flex: 1; padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;">
-      <button class="nav-tab-btn nav-text-tab" id="nav-btn-projects" onclick="switchTab('projects')">
+    <div id="studio-global-nav" role="navigation" aria-label="Điều hướng Studio" style="flex: 1; padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;">
+      <div class="studio-nav-label">Không gian làm việc</div>
+      <button class="nav-tab-btn nav-text-tab" id="nav-btn-projects" data-tab="projects" onclick="switchTab('projects', this)">
         <span>Dự án của tôi</span>
       </button>
-      <button class="nav-tab-btn nav-text-tab" id="nav-btn-dashboard" onclick="switchTab('dashboard')">
+      <button class="nav-tab-btn nav-text-tab" id="nav-btn-dashboard" data-tab="dashboard" onclick="switchTab('dashboard', this)">
         <span>Trung tâm tác vụ</span>
       </button>
-      <div style="height: 1px; background: rgba(255,255,255,0.08); margin: 6px 8px 10px;"></div>
-      <div class="studio-nav-label">Thư viện dùng chung</div>
-      <button class="nav-tab-btn nav-text-tab" onclick="switchTab('character-studio')"><span>Nhân vật</span></button>
-      <button class="nav-tab-btn nav-text-tab" onclick="switchTab('world-builder')"><span>Bối cảnh</span></button>
-      <button class="nav-tab-btn nav-text-tab" onclick="switchTab('asset-library')"><span>Giọng nói &amp; Nhạc</span></button>
-      <button class="nav-tab-btn nav-text-tab" onclick="switchTab('world-builder')"><span>Phong cách hình ảnh</span></button>
+      <button class="nav-tab-btn nav-text-tab" data-tab="analytics" onclick="switchTab('analytics', this)">
+        <span>Phân tích hiệu quả</span>
+      </button>
+
+      <div class="studio-nav-label">Quy trình sản xuất</div>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="idea-builder" onclick="switchTab('idea-builder', this)">
+        <span class="nav-stage-number" aria-hidden="true">01</span><span>Ý tưởng &amp; kịch bản</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="story-workspace" onclick="switchTab('story-workspace', this)">
+        <span class="nav-stage-number" aria-hidden="true">02</span><span>Storyboard</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="character-studio" onclick="switchTab('character-studio', this)">
+        <span class="nav-stage-number" aria-hidden="true">03</span><span>Nhân vật</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="world-builder" onclick="switchTab('world-builder', this)">
+        <span class="nav-stage-number" aria-hidden="true">04</span><span>Bối cảnh</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="scene-editor" onclick="switchTab('scene-editor', this)">
+        <span class="nav-stage-number" aria-hidden="true">05</span><span>Phân cảnh &amp; cú máy</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="asset-library" onclick="switchTab('asset-library', this)">
+        <span class="nav-stage-number" aria-hidden="true">06</span><span>Tạo hình ảnh</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="video-preview" onclick="switchTab('video-preview', this)">
+        <span class="nav-stage-number" aria-hidden="true">07</span><span>Tạo video</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="asset-library" onclick="switchTab('asset-library', this)">
+        <span class="nav-stage-number" aria-hidden="true">08</span><span>Âm thanh</span>
+      </button>
+      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="video-preview" onclick="switchTab('video-preview', this)">
+        <span class="nav-stage-number" aria-hidden="true">09</span><span>Dựng &amp; xuất phim</span>
+      </button>
+
+      <div class="studio-nav-label">Thư viện</div>
+      <button class="nav-tab-btn nav-text-tab" data-tab="asset-library" onclick="switchTab('asset-library', this)">
+        <span>Kho tư liệu</span>
+      </button>
       <div class="studio-nav-label">Công cụ</div>
-      <button class="nav-tab-btn nav-text-tab active" id="nav-btn-gallery" aria-current="page" onclick="switchTab('gallery')"><span>AI Tool Gallery</span><span class="tab-badge">51+ Tools</span></button>
-      <div class="studio-nav-label">Tài khoản</div>
+      <button class="nav-tab-btn nav-text-tab active" id="nav-btn-gallery" data-tab="gallery" aria-current="page" onclick="switchTab('gallery', this)">
+        <span>Thư viện công cụ AI</span><span class="tab-badge">51+ Tools</span>
+      </button>
+      <div class="studio-nav-label">Hệ thống</div>
       <button class="nav-tab-btn nav-text-tab" onclick="openTopupModal()"><span>Credits &amp; Chi phí</span></button>
       <button class="nav-tab-btn nav-text-tab" onclick="openApiManagerModal()"><span>Cấu hình AI</span></button>
     </div>
@@ -4512,6 +4667,38 @@ async function publishRenderedVideo(event) {
               </div>
 
               <button onclick="renderProjectVideo()" class="btn btn-primary" style="margin-bottom:12px;padding:9px 16px;">Dựng video từ ảnh và âm thanh</button>
+              <div style="margin:12px 0 16px;padding:16px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025);">
+                <h3 style="margin:0 0 10px;font-size:.95rem;">Dùng engine video ngoài</h3>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+                  <label style="display:grid;gap:5px;font-size:.78rem;color:var(--muted);">
+                    Engine
+                    <select id="video-engine-select" onchange="updateEngineSourceHint()" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+                      <option value="moneyprinterturbo">MoneyPrinterTurbo</option>
+                      <option value="agnes">Agnes</option>
+                      <option value="shortdeck">ShortDeck</option>
+                      <option value="narratoai">NarratoAI · biên tập video có sẵn</option>
+                    </select>
+                  </label>
+                  <label style="display:grid;gap:5px;font-size:.78rem;color:var(--muted);">
+                    Tỉ lệ khung hình
+                    <select id="video-engine-aspect" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+                      <option value="9:16">Dọc · 9:16</option>
+                      <option value="16:9">Ngang · 16:9</option>
+                      <option value="1:1">Vuông · 1:1</option>
+                    </select>
+                  </label>
+                </div>
+                <label for="video-engine-prompt" style="display:block;margin:10px 0 5px;font-size:.78rem;color:var(--muted);">Mô tả video hoặc nội dung lời bình</label>
+                <textarea id="video-engine-prompt" rows="3" maxlength="5000" placeholder="Mô tả cảnh phim, phong cách, nội dung hoặc lời bình cần tạo" style="width:100%;resize:vertical;padding:10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);"></textarea>
+                <p id="engine-source-hint" hidden style="margin:8px 0;color:var(--muted);font-size:.78rem;"></p>
+                <label style="display:flex;align-items:flex-start;gap:8px;margin:10px 0;color:var(--muted);font-size:.76rem;">
+                  <input id="engine-external-consent" type="checkbox" style="margin-top:2px;">
+                  <span>Tôi đồng ý gửi nội dung tới dịch vụ AI bên ngoài. Nhà cung cấp có thể tính phí; CINAI không trừ Credits cho tác vụ này.</span>
+                </label>
+                <button id="engine-job-button" onclick="startEngineVideo()" class="btn btn-ghost" style="padding:9px 14px;">Tạo video bằng engine đã chọn</button>
+                <p id="engine-job-status" role="status" aria-live="polite" style="margin:10px 0 0;color:var(--muted);font-size:.78rem;"></p>
+                <p id="engine-config-status" style="margin:6px 0 0;color:var(--muted);font-size:.74rem;"></p>
+              </div>
               <video id="cinai-rendered-video" controls style="display:none;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;"></video>
               <div id="video-preview-placeholder" style="padding:24px;text-align:center;color:var(--muted);">Chưa có video render. Mỗi cảnh cần có ảnh và giọng đọc trước khi render.</div>
               <!-- Demo player kept hidden until a real render is available. -->
@@ -4680,7 +4867,7 @@ genreSelect?.addEventListener('change', () => {
   }
 });
 
-function switchTab(tabId) {
+function switchTab(tabId, sourceButton = null) {
   if (tabId === 'project-detail') _projectSidebarMode = true;
   else if (['projects', 'dashboard', 'gallery'].includes(tabId)) _projectSidebarMode = false;
   const studioContainer = document.querySelector('.studio-container');
@@ -4698,7 +4885,9 @@ function switchTab(tabId) {
     gallery: 'nav-btn-gallery',
     'project-detail': 'nav-btn-projects'
   }[tabId];
-  const activeBtn = (globalNavButton && document.getElementById(globalNavButton))
+  const activeBtn = (sourceButton && sourceButton.classList.contains('nav-tab-btn') && sourceButton)
+    || (globalNavButton && document.getElementById(globalNavButton))
+    || document.querySelector(`#studio-global-nav .nav-tab-btn[data-tab="${tabId}"]`)
     || document.querySelector(`#project-detail-sidebar [onclick="switchTab('${tabId}')"]`)
     || document.querySelector(`[onclick="switchTab('${tabId}')"]`);
   if (activeBtn) {
@@ -5189,15 +5378,20 @@ function renderGalleryCards(tools) {
     return;
   }
 
-  container.innerHTML = tools.map(t => {
+  container.innerHTML = tools.map((t, idx) => {
     const badgeClass = t.badge === 'FREE' ? 'badge-free' :
                        t.badge === 'LOCAL' ? 'badge-local' :
                        t.badge === 'PRO' ? 'badge-pro' : 'badge-freetier';
     const costText = t.cost === 0 ? '0 Credits (Free)' : `${t.cost} 🔥`;
+    const loadAttr = idx < 8 ? 'eager' : 'lazy';
+    const safeId = escapeHtml(t.id);
+    const safeName = escapeHtml(t.name);
 
     return `
-      <div class="tool-card" onclick="openToolWorkspace('${t.id}')">
-        <div class="tool-card-cover" aria-hidden="true"><small>Ảnh công cụ</small></div>
+      <div class="tool-card" onclick="openToolWorkspace('${safeId}')">
+        <div class="tool-card-cover">
+          <img src="/public/tools/${encodeURIComponent(t.id)}.webp" alt="${safeName}" loading="${loadAttr}" decoding="async" onerror="this.parentElement.classList.add('tool-card-cover-fallback'); this.parentElement.innerHTML='<small>Ảnh công cụ</small>';">
+        </div>
         <div class="tool-card-header">
           <div class="tool-card-badges">
             <span class="badge-tag ${badgeClass}">${t.badge}</span>

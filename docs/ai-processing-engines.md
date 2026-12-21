@@ -1,0 +1,71 @@
+# CINAI video-engine connections
+
+CINAI remains the web application and API gateway. The four engines run as separate services; Vercel does not run their video-generation workers. CINAI stores only each engine's task reference and proxies the completed video through an authenticated project route.
+
+## Configure service URLs
+
+Set these variables in the CINAI backend environment (including Vercel):
+
+| Variable | Service |
+| --- | --- |
+| `MONEYPRINTERTURBO_URL` | MoneyPrinterTurbo API base URL |
+| `MONEYPRINTERTURBO_API_KEY` | API key configured in MoneyPrinterTurbo |
+| `AGNES_VIDEO_URL` | Agnes API base URL |
+| `AGNES_SERVICE_TOKEN` | Same token as Agnes `CINAI_SERVICE_TOKEN` |
+| `SHORTDECK_URL` | ShortDeck API base URL |
+| `SHORTDECK_SERVICE_TOKEN` | Same token as ShortDeck `CINAI_SERVICE_TOKEN` |
+| `NARRATOAI_BRIDGE_URL` | NarratoAI bridge base URL |
+| `NARRATOAI_BRIDGE_TOKEN` | Same token as the bridge `CINAI_BRIDGE_TOKEN` |
+
+Use HTTPS URLs for services reachable over the public internet. Keep service tokens in the hosting provider's secret environment settings, not in source files or browser code.
+
+Set `CINAI_SERVICE_TOKEN` on the Agnes and ShortDeck services. Their API routes require the matching token when it is configured. MoneyPrinterTurbo must have API-key authentication enabled. The NarratoAI bridge requires `CINAI_BRIDGE_TOKEN`.
+
+## Run the NarratoAI bridge
+
+The bridge uses NarratoAI's existing video-analysis, script-matching, voice, subtitle, and composition services. Configure NarratoAI's `config.toml` with its video and text LLM providers before starting the bridge.
+
+From the NarratoAI project directory, install the updated dependencies and run one worker:
+
+```powershell
+uv sync
+$env:CINAI_BRIDGE_TOKEN = "set-a-long-random-secret"
+uv run uvicorn cinai_bridge:app --host 0.0.0.0 --port 8000
+```
+
+The bridge accepts only CINAI-authenticated requests. It analyzes an existing completed CINAI render, creates a review script, synthesizes narration, and returns the rendered video. Its task state is persisted in the NarratoAI task directory; jobs interrupted by a service restart are reported as failed.
+
+## Use in CINAI
+
+Open Studio → Dựng & Xuất phim. Select an engine, enter a prompt, confirm external processing, and start the job. NarratoAI additionally needs a completed render from the selected project. CINAI does not charge its Credits for external jobs; an engine or its AI providers may charge separately.
+
+Generated videos are streamed from the engine service rather than copied into CINAI storage. Keep the engine service and its task files available while users watch or download the result. ShortDeck exposes one current task/result, so starting a later ShortDeck task can make an older result unavailable.
+
+The current CINAI storage implementation is local disk. On Vercel, local files are not guaranteed to persist or be available to another function instance; therefore NarratoAI needs shared persistent storage for source renders before it can be relied on in production. Configure a persistent object store or run the backend and bridge with shared storage before enabling that workflow for deployed projects.
+
+## Using the engines before shared storage is available
+
+Cloudflare R2 is optional. For local development, run CINAI and the selected engine on machines that can reach each other, and keep their storage directories intact. Configure the engine URL and token in the backend environment. This is suitable for testing, but it does not make Vercel's local disk persistent.
+
+For a Vercel deployment, MoneyPrinterTurbo, Agnes, and ShortDeck can generate videos independently of a CINAI source render. Each engine still needs its own reachable HTTPS service and durable storage for its task files and results. CINAI streams the result from that service; it does not copy the video into CINAI storage. If an engine host uses ephemeral disk, its result may disappear after a restart.
+
+Do not enable NarratoAI for deployed projects while CINAI renders are only on local disk. NarratoAI needs an existing completed render, and the current CINAI gateway reads that render from the backend's local storage before uploading it to the bridge. It is suitable for local testing when the backend can access the render file.
+
+## Known limitations and deferred work
+
+| Engine | Current state | Limitation to resolve or verify |
+| --- | --- | --- |
+| MoneyPrinterTurbo | Gateway adapter is implemented. | No live service has been configured or verified. The engine must retain its task output while CINAI streams it. |
+| Agnes | Gateway adapter and optional service-token protection are implemented. | No live service has been configured or verified. The full Agnes test suite needs its engine dependencies, including MoviePy. |
+| ShortDeck | CINAI auto-runs the default workflow; server typecheck and unit tests pass. | It exposes one current task/result, so a later task can make an earlier result unavailable. Use durable service storage and avoid overlapping jobs until results are retained per job. |
+| NarratoAI | Private bridge and task workflow are implemented. | Not verified with real provider credentials. It uses local task files, one worker, and requires a completed CINAI render; do not rely on it on Vercel until shared storage is implemented. |
+
+Deferred production work:
+
+- Add a storage adapter for a private object store (R2, S3-compatible storage, or another provider) while preserving local disk for development.
+- Store object keys instead of local `/storage/...` paths, and use short-lived signed access for private media.
+- Update the NarratoAI path to read source renders from shared storage and persist its results there.
+- Retain engine outputs by CINAI job ID instead of depending on a service's current task or local worker disk.
+- Run end-to-end tests against deployed engine services and verify recovery after worker restarts.
+
+Until that work is complete, use the engines for local testing or deploy them with durable storage. Do not treat successful engine-job submission as proof that a video will remain available after the engine restarts.

@@ -18,6 +18,7 @@ from app.api.project_routes import router as project_router
 from app.api.studio_routes import router as studio_router, dashboard_router
 from app.api.media_routes import router as media_router
 from app.api.social_routes import router as social_router
+from app.api.engine_routes import router as engine_router
 from app.api.tools_routes import _ensure_tools_tables, router as tools_router
 
 app = FastAPI(
@@ -48,6 +49,13 @@ app.mount(
     "/public/video",
     StaticFiles(directory=PROJECT_ROOT / "public" / "video"),
     name="public-video",
+)
+TOOLS_ASSETS_DIR = PROJECT_ROOT / "public" / "tools"
+TOOLS_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(
+    "/public/tools",
+    StaticFiles(directory=TOOLS_ASSETS_DIR),
+    name="public-tools",
 )
 PAYMENT_ASSETS_DIR = Path(__file__).resolve().parent / "static" / "payment"
 PAYMENT_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
@@ -87,6 +95,7 @@ app.include_router(project_router, prefix="/api")
 app.include_router(studio_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(media_router, prefix="/api")
+app.include_router(engine_router, prefix="/api")
 app.include_router(social_router, prefix="/api")
 app.include_router(tools_router, prefix="/api")
 

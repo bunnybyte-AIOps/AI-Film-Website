@@ -114,6 +114,21 @@ class Settings:
     SEPAY_WEBHOOK_API_KEY: Optional[str] = _configured_key("SEPAY_WEBHOOK_API_KEY")
     SEPAY_BANK_ACCOUNT: Optional[str] = _configured_key("SEPAY_BANK_ACCOUNT")
 
+    MONEYPRINTERTURBO_URL: str = os.getenv("MONEYPRINTERTURBO_URL", "").rstrip("/")
+    MONEYPRINTERTURBO_API_KEY: Optional[str] = _configured_key(
+        "MONEYPRINTERTURBO_API_KEY"
+    )
+    AGNES_VIDEO_URL: str = os.getenv("AGNES_VIDEO_URL", "").rstrip("/")
+    AGNES_SERVICE_TOKEN: Optional[str] = _configured_key("AGNES_SERVICE_TOKEN")
+    SHORTDECK_URL: str = os.getenv("SHORTDECK_URL", "").rstrip("/")
+    SHORTDECK_SERVICE_TOKEN: Optional[str] = _configured_key(
+        "SHORTDECK_SERVICE_TOKEN"
+    )
+    NARRATOAI_BRIDGE_URL: str = os.getenv("NARRATOAI_BRIDGE_URL", "").rstrip("/")
+    NARRATOAI_BRIDGE_TOKEN: Optional[str] = _configured_key(
+        "NARRATOAI_BRIDGE_TOKEN"
+    )
+
     STORAGE_LOCAL_DIR: str = str(_storage_path())
     FFMPEG_PATH: str = os.getenv("FFMPEG_PATH", "ffmpeg")
 
