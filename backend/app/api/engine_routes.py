@@ -1,24 +1,62 @@
 """Authenticated gateway for the optional, separately hosted video engines."""
 
+import math
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_project_owner
+from app.services.credits_service import (
+    ensure_user_credit_row,
+    record_credit_transaction,
+)
+from app.services.pricing_engine import (
+    VIDEO_ENGINE_DEFAULT_DURATION_SECONDS,
+    calculate_video_engine_quote,
+)
+from app.services.video_api_providers import (
+    PROVIDER_IDS,
+    generate_huggingface_video,
+    poll_async_video,
+    provider_capabilities,
+    submit_async_video,
+)
 
 router = APIRouter(prefix="/media", tags=["Video Engines"])
 
-EngineId = Literal["moneyprinterturbo", "agnes", "shortdeck", "narratoai"]
-AspectRatio = Literal["9:16", "16:9", "1:1"]
+EngineId = Literal[
+    "moneyprinterturbo",
+    "agnes",
+    "shortdeck",
+    "narratoai",
+    "replicate",
+    "fal",
+    "huggingface",
+    "runway",
+    "luma",
+]
+AspectRatio = Literal[
+    "9:16",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:1",
+    "4:3",
+    "3:2",
+    "16:9",
+    "2.39:1",
+]
 
 
 class EngineJobRequest(BaseModel):
@@ -27,9 +65,20 @@ class EngineJobRequest(BaseModel):
     aspect_ratio: AspectRatio = "9:16"
     confirm_external_processing: bool = False
     source_render_id: int | None = Field(default=None, gt=0)
+    image_url: str | None = Field(default=None, max_length=2048)
+
+
+class EngineJobQuoteRequest(BaseModel):
+    engine_id: EngineId
+    source_render_id: int | None = Field(default=None, gt=0)
 
 
 def _engine_config(engine_id: str) -> tuple[str, str | None]:
+    if engine_id in PROVIDER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use the configured provider adapter for this engine.",
+        )
     mapping = {
         "moneyprinterturbo": (
             settings.MONEYPRINTERTURBO_URL,
@@ -156,8 +205,14 @@ async def _submit_remote(
             elif engine_id == "agnes":
                 dimensions = {
                     "9:16": (720, 1280),
-                    "16:9": (1280, 720),
+                    "4:5": (1024, 1280),
+                    "3:4": (960, 1280),
+                    "2:3": (960, 1440),
                     "1:1": (1024, 1024),
+                    "4:3": (1280, 960),
+                    "3:2": (1440, 960),
+                    "16:9": (1280, 720),
+                    "2.39:1": (1920, 804),
                 }[aspect_ratio]
                 response = await client.post(
                     f"{base_url}/api/tasks/simple",
@@ -179,8 +234,14 @@ async def _submit_remote(
                         "input": prompt,
                         "resolution": {
                             "9:16": "1080x1920",
-                            "16:9": "1920x1080",
+                            "4:5": "1024x1280",
+                            "3:4": "960x1280",
+                            "2:3": "960x1440",
                             "1:1": "1080x1080",
+                            "4:3": "1280x960",
+                            "3:2": "1440x960",
+                            "16:9": "1920x1080",
+                            "2.39:1": "1920x804",
                         }[aspect_ratio],
                         "autoInfoCards": True,
                     },
@@ -238,6 +299,21 @@ async def _read_remote_status(
     token: str | None,
     external_id: str,
 ) -> dict[str, Any]:
+    if engine_id in PROVIDER_IDS:
+        provider_status, progress, result_path, error = await poll_async_video(
+            engine_id, external_id
+        )
+        return {
+            "status": provider_status,
+            "progress": progress,
+            "message": error or (
+                "Video đã hoàn tất."
+                if provider_status == "ready"
+                else "Provider đang xử lý video."
+            ),
+            "result_path": result_path,
+        }
+
     endpoint = {
         "moneyprinterturbo": f"/api/v1/tasks/{external_id}",
         "agnes": f"/api/tasks/{external_id}",
@@ -355,6 +431,214 @@ def _source_render_path(project_id: int, render_id: int) -> Path:
     return source
 
 
+def _video_duration_seconds(video_path: Path) -> int:
+    ffmpeg_path = Path(settings.FFMPEG_PATH)
+    ffmpeg_binary = (
+        str(ffmpeg_path)
+        if ffmpeg_path.is_file()
+        else shutil.which(settings.FFMPEG_PATH)
+    )
+    if not ffmpeg_binary:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể xác định thời lượng video vì máy chủ thiếu FFmpeg.",
+        )
+
+    ffprobe_name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
+    ffprobe_path = Path(ffmpeg_binary).with_name(ffprobe_name)
+    ffprobe_binary = (
+        str(ffprobe_path) if ffprobe_path.is_file() else shutil.which("ffprobe")
+    )
+    if not ffprobe_binary:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể xác định thời lượng video vì máy chủ thiếu FFprobe.",
+        )
+
+    try:
+        result = subprocess.run(
+            [
+                ffprobe_binary,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(video_path),
+            ],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=10,
+        )
+        duration = float(result.stdout.strip())
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Không thể đọc thời lượng video nguồn để báo giá.",
+        ) from exc
+
+    if not math.isfinite(duration) or duration <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Thời lượng video nguồn không hợp lệ để báo giá.",
+        )
+    return math.ceil(duration)
+
+
+def _engine_job_quote(
+    project_id: int,
+    engine_id: str,
+    source_render_id: int | None,
+    source_video_path: Path | None = None,
+) -> dict[str, Any]:
+    duration = VIDEO_ENGINE_DEFAULT_DURATION_SECONDS
+    if engine_id == "narratoai":
+        if source_render_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Chọn video render nguồn để tính chi phí NarratoAI.",
+            )
+        video_path = source_video_path or _source_render_path(
+            project_id, source_render_id
+        )
+        duration = _video_duration_seconds(video_path)
+    try:
+        return calculate_video_engine_quote(engine_id, duration)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Không tìm thấy bảng giá cho engine đã chọn.",
+        ) from exc
+
+
+def _charge_engine_job(
+    connection,
+    project_id: int,
+    user_id: int,
+    engine_id: str,
+    prompt: str,
+    quote: dict[str, Any],
+) -> tuple[int, int]:
+    ensure_user_credit_row(connection, user_id)
+    cost = int(quote["total_xu"])
+    cursor = connection.execute(
+        """
+        INSERT INTO engine_jobs
+            (project_id, user_id, engine_id, status, prompt, message,
+             credits_cost, billing_detail)
+        VALUES (?, ?, ?, 'queued', ?, 'Đang gửi yêu cầu tới engine.', ?, ?)
+        """,
+        (
+            project_id,
+            user_id,
+            engine_id,
+            prompt,
+            cost,
+            quote["formula_text"],
+        ),
+    )
+    job_id = cursor.lastrowid
+
+    if cost:
+        updated = connection.execute(
+            """
+            UPDATE user_credits
+            SET balance = balance - ?, total_spent = total_spent + ?
+            WHERE user_id = ? AND balance >= ?
+            """,
+            (cost, cost, user_id, cost),
+        )
+        if updated.rowcount != 1:
+            balance_row = connection.execute(
+                "SELECT balance FROM user_credits WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            balance = int(balance_row["balance"] if balance_row else 0)
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=(
+                    f"Số dư không đủ: cần {cost:,} xu cho "
+                    f"{quote['engine_name']} ({quote['formula_text']}), "
+                    f"hiện có {balance:,} xu."
+                ),
+            )
+        balance_row = connection.execute(
+            "SELECT balance FROM user_credits WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        balance = int(balance_row["balance"] if balance_row else 0)
+        record_credit_transaction(
+            connection,
+            user_id,
+            "engine_charge",
+            -cost,
+            balance,
+            f"{quote['engine_name']} · {quote['formula_text']}",
+            reference_id=str(job_id),
+            model_id=engine_id,
+        )
+    else:
+        balance_row = connection.execute(
+            "SELECT balance FROM user_credits WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        balance = int(balance_row["balance"] if balance_row else 0)
+
+    return int(job_id), balance
+
+
+def _refund_engine_job(connection, job_id: int, user_id: int) -> int | None:
+    job = connection.execute(
+        """
+        SELECT engine_id, credits_cost, credits_refunded
+        FROM engine_jobs
+        WHERE id = ? AND user_id = ?
+        """,
+        (job_id, user_id),
+    ).fetchone()
+    if not job or not int(job["credits_cost"] or 0) or job["credits_refunded"]:
+        return None
+
+    cost = int(job["credits_cost"])
+    refunded = connection.execute(
+        """
+        UPDATE engine_jobs
+        SET credits_refunded = 1
+        WHERE id = ? AND user_id = ? AND credits_refunded = 0
+        """,
+        (job_id, user_id),
+    )
+    if refunded.rowcount != 1:
+        return None
+
+    connection.execute(
+        """
+        UPDATE user_credits
+        SET balance = balance + ?, total_spent = MAX(0, total_spent - ?)
+        WHERE user_id = ?
+        """,
+        (cost, cost, user_id),
+    )
+    balance_row = connection.execute(
+        "SELECT balance FROM user_credits WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    balance = int(balance_row["balance"] if balance_row else cost)
+    record_credit_transaction(
+        connection,
+        user_id,
+        "engine_refund",
+        cost,
+        balance,
+        f"Hoàn xu do tác vụ engine thất bại: {job['engine_id']}",
+        reference_id=str(job_id),
+        model_id=job["engine_id"],
+    )
+    return balance
+
+
 @router.get("/engine-capabilities")
 def get_engine_capabilities():
     engines = []
@@ -367,7 +651,32 @@ def get_engine_capabilities():
                 "requires_source_render": engine_id == "narratoai",
             }
         )
+    engines.extend(provider_capabilities())
     return {"engines": engines}
+
+
+@router.post("/projects/{project_id}/engine-jobs/quote")
+def quote_engine_job(
+    project_id: int,
+    body: EngineJobQuoteRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    require_project_owner(project_id, user["id"])
+    quote = _engine_job_quote(
+        project_id,
+        body.engine_id,
+        body.source_render_id,
+    )
+    with get_db() as connection:
+        ensure_user_credit_row(connection, user["id"])
+        balance_row = connection.execute(
+            "SELECT balance FROM user_credits WHERE user_id = ?",
+            (user["id"],),
+        ).fetchone()
+    return {
+        "quote": quote,
+        "remaining_credits": int(balance_row["balance"] if balance_row else 0),
+    }
 
 
 @router.post(
@@ -386,7 +695,33 @@ async def create_engine_job(
         )
 
     project = require_project_owner(project_id, user["id"])
-    base_url, token = _require_service_url(body.engine_id)
+    is_provider = body.engine_id in PROVIDER_IDS
+    if body.image_url:
+        parsed_image_url = urlsplit(body.image_url)
+        if (
+            parsed_image_url.scheme != "https"
+            or not parsed_image_url.hostname
+            or parsed_image_url.username
+            or parsed_image_url.password
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Ảnh tham chiếu cần có URL HTTPS công khai hợp lệ.",
+            )
+        if not is_provider:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="URL ảnh chỉ được hỗ trợ với các API video bên ngoài.",
+            )
+        if body.engine_id == "huggingface":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Hugging Face hiện chỉ hỗ trợ tạo video từ văn bản.",
+            )
+
+    base_url = token = None
+    if not is_provider:
+        base_url, token = _require_service_url(body.engine_id)
     source_video = None
     if body.engine_id == "narratoai":
         if body.source_render_id is None:
@@ -396,27 +731,76 @@ async def create_engine_job(
             )
         source_video = _source_render_path(project_id, body.source_render_id)
 
+    quote = _engine_job_quote(
+        project_id,
+        body.engine_id,
+        body.source_render_id,
+        source_video,
+    )
     with get_db() as connection:
-        cursor = connection.execute(
-            """
-            INSERT INTO engine_jobs
-                (project_id, user_id, engine_id, status, prompt, message)
-            VALUES (?, ?, ?, 'queued', ?, 'Đang gửi yêu cầu tới engine.')
-            """,
-            (project_id, user["id"], body.engine_id, body.prompt),
+        job_id, remaining_credits = _charge_engine_job(
+            connection,
+            project_id,
+            user["id"],
+            body.engine_id,
+            body.prompt,
+            quote,
         )
-        job_id = cursor.lastrowid
 
     try:
-        external_id = await _submit_remote(
-            body.engine_id,
-            base_url,
-            token,
-            body.prompt,
-            body.aspect_ratio,
-            source_video,
-            str(project.get("title") or ""),
-        )
+        if body.engine_id == "huggingface":
+            storage_root = Path(settings.STORAGE_LOCAL_DIR).resolve()
+            relative_output = Path(
+                "projects", str(project_id), "provider-jobs", f"{job_id}.mp4"
+            )
+            output_path = (storage_root / relative_output).resolve()
+            if not output_path.is_relative_to(storage_root):
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Không thể tạo đường dẫn đầu ra an toàn.",
+                )
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            await generate_huggingface_video(body.prompt, output_path)
+            result_path = "storage/" + relative_output.as_posix()
+            with get_db() as connection:
+                connection.execute(
+                    """
+                    UPDATE engine_jobs
+                    SET status = 'ready', progress = 100,
+                        result_path = ?, message = 'Video đã hoàn tất.',
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND user_id = ?
+                    """,
+                    (result_path, job_id, user["id"]),
+                )
+            return {
+                "id": job_id,
+                "engine_id": body.engine_id,
+                "status": "ready",
+                "progress": 100,
+                "message": "Video đã hoàn tất.",
+                "video_url": f"/api/media/projects/{project_id}/engine-jobs/{job_id}/video",
+                "credits_deducted": quote["total_xu"],
+                "billing_detail": quote["formula_text"],
+                "remaining_credits": remaining_credits,
+            }
+        if is_provider:
+            external_id = await submit_async_video(
+                body.engine_id,
+                body.prompt,
+                body.aspect_ratio,
+                body.image_url,
+            )
+        else:
+            external_id = await _submit_remote(
+                body.engine_id,
+                base_url,
+                token,
+                body.prompt,
+                body.aspect_ratio,
+                source_video,
+                str(project.get("title") or ""),
+            )
     except HTTPException as exc:
         with get_db() as connection:
             connection.execute(
@@ -428,7 +812,36 @@ async def create_engine_job(
                 """,
                 (exc.detail, "Không thể khởi chạy engine.", job_id, user["id"]),
             )
+            refunded_balance = _refund_engine_job(connection, job_id, user["id"])
+        if refunded_balance is not None:
+            exc.detail = f"{exc.detail} Đã hoàn lại {quote['total_xu']:,} xu."
         raise
+    except OSError as exc:
+        with get_db() as connection:
+            connection.execute(
+                """
+                UPDATE engine_jobs
+                SET status = 'failed', error_message = ?, message = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND user_id = ?
+                """,
+                (
+                    "Không thể lưu video đầu ra trên máy chủ.",
+                    "Không thể lưu video đầu ra trên máy chủ.",
+                    job_id,
+                    user["id"],
+                ),
+            )
+            refunded_balance = _refund_engine_job(connection, job_id, user["id"])
+        refund_note = (
+            f" Đã hoàn lại {quote['total_xu']:,} xu."
+            if refunded_balance is not None
+            else ""
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Không thể lưu video đầu ra trên máy chủ.{refund_note}",
+        ) from exc
 
     with get_db() as connection:
         connection.execute(
@@ -447,6 +860,9 @@ async def create_engine_job(
         "external_task_id": external_id,
         "status": "processing",
         "message": "Engine đã nhận tác vụ.",
+        "credits_deducted": quote["total_xu"],
+        "billing_detail": quote["formula_text"],
+        "remaining_credits": remaining_credits,
     }
 
 
@@ -470,17 +886,21 @@ async def get_engine_job(
 
     job = dict(row)
     if job["external_task_id"] and job["status"] not in {"ready", "failed"}:
-        base_url, token = _require_service_url(job["engine_id"])
+        if job["engine_id"] in PROVIDER_IDS:
+            base_url = token = None
+        else:
+            base_url, token = _require_service_url(job["engine_id"])
         remote = await _read_remote_status(
             job["engine_id"], base_url, token, job["external_task_id"]
         )
         with get_db() as connection:
-            connection.execute(
+            updated = connection.execute(
                 """
                 UPDATE engine_jobs
                 SET status = ?, progress = ?, message = ?, result_path = ?,
                     error_message = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND project_id = ? AND user_id = ?
+                    AND status NOT IN ('ready', 'failed')
                 """,
                 (
                     remote["status"],
@@ -493,7 +913,38 @@ async def get_engine_job(
                     user["id"],
                 ),
             )
+            if updated.rowcount and remote["status"] == "failed":
+                _refund_engine_job(connection, job_id, user["id"])
+            refreshed = connection.execute(
+                """
+                SELECT credits_cost, billing_detail, credits_refunded
+                FROM engine_jobs
+                WHERE id = ? AND project_id = ? AND user_id = ?
+                """,
+                (job_id, project_id, user["id"]),
+            ).fetchone()
+            balance_row = connection.execute(
+                "SELECT balance FROM user_credits WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()
         job.update(remote)
+        if refreshed:
+            job.update(dict(refreshed))
+        job["remaining_credits"] = (
+            int(balance_row["balance"]) if balance_row else 0
+        )
+        if remote["status"] == "failed":
+            job["error_message"] = remote["message"]
+
+    if "remaining_credits" not in job:
+        with get_db() as connection:
+            balance_row = connection.execute(
+                "SELECT balance FROM user_credits WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()
+        job["remaining_credits"] = (
+            int(balance_row["balance"]) if balance_row else 0
+        )
 
     return {
         "id": job_id,
@@ -502,6 +953,10 @@ async def get_engine_job(
         "progress": job["progress"],
         "message": job["message"],
         "error_message": job["error_message"],
+        "credits_cost": job.get("credits_cost", 0),
+        "billing_detail": job.get("billing_detail"),
+        "credits_refunded": bool(job.get("credits_refunded", 0)),
+        "remaining_credits": job.get("remaining_credits"),
         "video_url": (
             f"/api/media/projects/{project_id}/engine-jobs/{job_id}/video"
             if job["status"] == "ready" and job["result_path"]
@@ -534,6 +989,35 @@ async def stream_engine_video(
             status_code=status.HTTP_409_CONFLICT,
             detail="Video chưa sẵn sàng để phát.",
         )
+
+    if row["engine_id"] in PROVIDER_IDS:
+        if row["engine_id"] == "huggingface":
+            storage_root = Path(settings.STORAGE_LOCAL_DIR).resolve()
+            result_path = str(row["result_path"])
+            if not result_path.startswith("storage/"):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Không tìm thấy video đã tạo.",
+                )
+            local_path = (storage_root / result_path[len("storage/") :]).resolve()
+            if not local_path.is_relative_to(storage_root) or not local_path.is_file():
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Tệp video không còn khả dụng trên máy chủ.",
+                )
+            return FileResponse(local_path, media_type="video/mp4")
+        parsed_video_url = urlsplit(str(row["result_path"]))
+        if (
+            parsed_video_url.scheme != "https"
+            or not parsed_video_url.hostname
+            or parsed_video_url.username
+            or parsed_video_url.password
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Provider trả về đường dẫn video không hợp lệ.",
+            )
+        return RedirectResponse(str(row["result_path"]), status_code=307)
 
     base_url, token = _require_service_url(row["engine_id"])
     if row["engine_id"] == "shortdeck":

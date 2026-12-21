@@ -37,7 +37,9 @@ The bridge accepts only CINAI-authenticated requests. It analyzes an existing co
 
 ## Use in CINAI
 
-Open Studio → Dựng & Xuất phim. Select an engine, enter a prompt, confirm external processing, and start the job. NarratoAI additionally needs a completed render from the selected project. CINAI does not charge its Credits for external jobs; an engine or its AI providers may charge separately.
+Open Studio → Tạo video to select an engine, enter a prompt, confirm external processing, and start the job. NarratoAI additionally needs a completed render from the selected project. Use Dựng & xuất phim to assemble approved scene assets, preview completed renders, and download the video or subtitles. CINAI does not charge its Credits for external jobs; an engine or its AI providers may charge separately.
+
+Studio checks `/api/media/engine-capabilities` before allowing a job. Unconfigured engines are marked as unavailable and cannot be submitted; configure the matching URL and token above, then restart the backend and reload Studio.
 
 Generated videos are streamed from the engine service rather than copied into CINAI storage. Keep the engine service and its task files available while users watch or download the result. ShortDeck exposes one current task/result, so starting a later ShortDeck task can make an older result unavailable.
 
@@ -51,6 +53,26 @@ For a Vercel deployment, MoneyPrinterTurbo, Agnes, and ShortDeck can generate vi
 
 Do not enable NarratoAI for deployed projects while CINAI renders are only on local disk. NarratoAI needs an existing completed render, and the current CINAI gateway reads that render from the backend's local storage before uploading it to the bridge. It is suitable for local testing when the backend can access the render file.
 
+## Hosted video API providers
+
+The Studio can also submit jobs directly to Replicate, fal.ai, Hugging Face Inference Providers, Runway, and Luma AI. Set the provider credentials as backend/Vercel environment variables; never put API keys in `studio.html` or commit them. After changing environment variables, restart the local backend or redeploy Vercel.
+
+| Provider | API key variable | Model variable | Notes |
+| --- | --- | --- | --- |
+| Replicate | `REPLICATE_API_TOKEN` | `REPLICATE_VIDEO_MODEL` | Use a video model slug in `owner/model` form. Optional image input field name: `REPLICATE_VIDEO_IMAGE_FIELD` (default `image`). |
+| fal.ai | `FAL_KEY` | `FAL_VIDEO_MODEL` | Set a queue endpoint/model ID whose input schema accepts `prompt`, `aspect_ratio`, and optionally `image_url`. |
+| Hugging Face | `HF_TOKEN` | `HF_VIDEO_MODEL` | Choose a text-to-video model available through Inference Providers; image input is not enabled. Output is written to CINAI's local storage. |
+| Runway | `RUNWAYML_API_SECRET` | `RUNWAY_VIDEO_MODEL` | Uses the Runway task API; check the model's availability and account billing before use. |
+| Luma AI | `LUMA_API_KEY` | `LUMA_VIDEO_MODEL` | Uses the Dream Machine generations API. |
+
+`backend/.env.example` lists the variable names. Replicate and fal.ai model IDs are deliberately left blank because their request fields depend on the exact model. For fal.ai, select a queue model with the expected input fields; if its schema differs, it will need a matching adapter rather than just a different key. The image-to-video field accepts a publicly reachable HTTPS image URL, not a local file or authenticated CINAI storage URL. Hugging Face currently supports text-to-video only in this integration.
+
+These are not guaranteed free APIs. Provider credits, trials, model rates, and account eligibility change; the provider may charge for generation. CINAI does not deduct its own Credits. Confirm pricing and model input requirements with the provider before running a job. The Studio's external-processing confirmation must be checked for each request.
+
+Provider documentation: [Replicate predictions](https://replicate.com/docs/topics/predictions/create-a-prediction), [fal queue API](https://fal.ai/docs/documentation/model-apis/inference/queue), [Hugging Face text-to-video](https://huggingface.co/docs/inference-providers/en/tasks/text-to-video), [Runway API](https://docs.dev.runwayml.com/api/), and [Luma API](https://docs.agents.lumalabs.ai/).
+
+Replicate, fal.ai, Runway, and Luma jobs are polled asynchronously. Their output is streamed by redirecting the authenticated CINAI video route to the provider's HTTPS output URL; URLs may expire according to provider policy. Hugging Face generation runs synchronously and is limited to 150 seconds and 256 MB; its local output can disappear on Vercel or another ephemeral filesystem. Download generated videos promptly. Neither flow is a durable media archive, and successful submission is not proof that output will remain available.
+
 ## Known limitations and deferred work
 
 | Engine | Current state | Limitation to resolve or verify |
@@ -59,6 +81,8 @@ Do not enable NarratoAI for deployed projects while CINAI renders are only on lo
 | Agnes | Gateway adapter and optional service-token protection are implemented. | No live service has been configured or verified. The full Agnes test suite needs its engine dependencies, including MoviePy. |
 | ShortDeck | CINAI auto-runs the default workflow; server typecheck and unit tests pass. | It exposes one current task/result, so a later task can make an earlier result unavailable. Use durable service storage and avoid overlapping jobs until results are retained per job. |
 | NarratoAI | Private bridge and task workflow are implemented. | Not verified with real provider credentials. It uses local task files, one worker, and requires a completed CINAI render; do not rely on it on Vercel until shared storage is implemented. |
+| Replicate, fal.ai, Runway, Luma AI | Hosted API adapters are implemented. | Not live-verified. Model input schemas, availability, pricing, and signed output URL lifetime vary by model/account. |
+| Hugging Face | Synchronous text-to-video adapter is implemented. | Not live-verified. The hosting function must permit a request up to 150 seconds; local output storage is ephemeral on Vercel. |
 
 Deferred production work:
 

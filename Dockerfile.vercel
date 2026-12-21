@@ -25,6 +25,7 @@ COPY backend/app ./app
 COPY backend/scripts ./scripts
 COPY index.html /app/
 COPY studio.html /app/
+COPY login.html /app/
 COPY legal.html /app/
 COPY public/video /app/public/video
 COPY public/tools /app/public/tools

@@ -84,7 +84,26 @@ class Settings:
     GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     XAI_API_KEY: Optional[str] = _configured_key("XAI_API_KEY")
     XAI_MODEL: str = os.getenv("XAI_MODEL", "grok-4.7")
+    DEEPSEEK_API_KEY: Optional[str] = _configured_key("DEEPSEEK_API_KEY")
+    DEEPSEEK_MODEL: str = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
+    OPENAI_API_KEY: Optional[str] = _configured_key("OPENAI_API_KEY")
+    OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
     STABILITY_API_KEY: Optional[str] = _configured_key("STABILITY_API_KEY")
+    REPLICATE_API_TOKEN: Optional[str] = _configured_key("REPLICATE_API_TOKEN")
+    REPLICATE_VIDEO_MODEL: str = os.getenv("REPLICATE_VIDEO_MODEL", "").strip()
+    REPLICATE_VIDEO_IMAGE_FIELD: str = os.getenv(
+        "REPLICATE_VIDEO_IMAGE_FIELD", "image"
+    ).strip()
+    FAL_KEY: Optional[str] = _configured_key("FAL_KEY")
+    FAL_VIDEO_MODEL: str = os.getenv("FAL_VIDEO_MODEL", "").strip()
+    HF_TOKEN: Optional[str] = _configured_key("HF_TOKEN")
+    HF_VIDEO_MODEL: str = os.getenv("HF_VIDEO_MODEL", "").strip()
+    RUNWAYML_API_SECRET: Optional[str] = _configured_key("RUNWAYML_API_SECRET")
+    RUNWAY_VIDEO_MODEL: str = os.getenv(
+        "RUNWAY_VIDEO_MODEL", "seedance2_5"
+    ).strip()
+    LUMA_API_KEY: Optional[str] = _configured_key("LUMA_API_KEY")
+    LUMA_VIDEO_MODEL: str = os.getenv("LUMA_VIDEO_MODEL", "ray-2").strip()
     FPT_AI_API_KEY: Optional[str] = _configured_key("FPT_AI_API_KEY")
     SMTP_HOST: Optional[str] = _configured_key("SMTP_HOST")
     SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))

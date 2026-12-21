@@ -33,12 +33,12 @@ def generate_concepts(req: IdeaRequest, user: dict = Depends(get_current_user)):
             status_code=502, detail=f"Lỗi từ {req.ai_provider}: {exc}"
         ) from exc
     if not isinstance(result, dict):
-        raise HTTPException(status_code=502, detail="Gemini trả về dữ liệu không hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI trả về dữ liệu không hợp lệ.")
     if not isinstance(result.get("concepts"), list) or not all(
         isinstance(concept, dict) for concept in result["concepts"]
     ):
         raise HTTPException(
-            status_code=502, detail="Gemini trả về danh sách concept không hợp lệ."
+            status_code=502, detail="Nhà cung cấp AI trả về danh sách concept không hợp lệ."
         )
     _save_generation(req.project_id, user["id"], "ideas", req.model_dump(), result)
     return result
@@ -59,11 +59,11 @@ def generate_story_bible(req: ConceptChoiceRequest, user: dict = Depends(get_cur
             status_code=502, detail=f"Lỗi từ {req.ai_provider}: {exc}"
         ) from exc
     if not isinstance(result, dict):
-        raise HTTPException(status_code=502, detail="Gemini trả về dữ liệu không hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI trả về dữ liệu không hợp lệ.")
     if not isinstance(result.get("world_bible", {}), dict) or not isinstance(
         result.get("character_bible", []), list
     ):
-        raise HTTPException(status_code=502, detail="Gemini trả về Story Bible không hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI trả về Story Bible không hợp lệ.")
     data_json = json.dumps(result, ensure_ascii=False)
     with get_db() as connection:
         connection.execute(
@@ -230,15 +230,15 @@ def generate_script_scenes(req: ScriptGenerationRequest, user: dict = Depends(ge
             status_code=502, detail=f"Lỗi từ {req.ai_provider}: {exc}"
         ) from exc
     if not isinstance(result, dict):
-        raise HTTPException(status_code=502, detail="Gemini trả về dữ liệu không hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI trả về dữ liệu không hợp lệ.")
     scenes = result.get("scenes", [])
     if not isinstance(scenes, list) or not scenes or not all(
         isinstance(scene, dict) for scene in scenes
     ):
-        raise HTTPException(status_code=502, detail="Gemini không trả về danh sách cảnh hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI không trả về danh sách cảnh hợp lệ.")
     script_text = result.get("fountain_script") or result.get("script")
     if script_text is not None and not isinstance(script_text, str):
-        raise HTTPException(status_code=502, detail="Gemini trả về kịch bản không hợp lệ.")
+        raise HTTPException(status_code=502, detail="Nhà cung cấp AI trả về kịch bản không hợp lệ.")
     parsed_scenes = []
     seen_scene_numbers = set()
     for index, scene in enumerate(scenes, start=1):
@@ -250,11 +250,11 @@ def generate_script_scenes(req: ScriptGenerationRequest, user: dict = Depends(ge
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(
-                status_code=502, detail="Gemini trả về số thứ tự/thời lượng cảnh không hợp lệ."
+                status_code=502, detail="Nhà cung cấp AI trả về số thứ tự/thời lượng cảnh không hợp lệ."
             ) from exc
         if scene_number < 1 or scene_number in seen_scene_numbers or not 0 < duration <= 300:
             raise HTTPException(
-                status_code=502, detail="Gemini trả về thứ tự/thời lượng cảnh không hợp lệ."
+                status_code=502, detail="Nhà cung cấp AI trả về thứ tự/thời lượng cảnh không hợp lệ."
             )
         seen_scene_numbers.add(scene_number)
         for field in (
@@ -269,7 +269,7 @@ def generate_script_scenes(req: ScriptGenerationRequest, user: dict = Depends(ge
             if scene.get(field) is not None and not isinstance(scene[field], str):
                 raise HTTPException(
                     status_code=502,
-                    detail=f"Gemini trả về trường {field} không hợp lệ trong cảnh.",
+                    detail=f"Nhà cung cấp AI trả về trường {field} không hợp lệ trong cảnh.",
                 )
         parsed_scenes.append((scene, scene_number, duration))
     with get_db() as connection:

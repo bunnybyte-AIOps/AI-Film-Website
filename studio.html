@@ -29,6 +29,12 @@ let _pendingProjectAction = null;
 let _generatedConcepts = [];
 let _failedRenderId = null;
 let _readyRenderId = null;
+let _studioPricingCatalog = null;
+let _studioPricingPromise = null;
+let _activeToolQuote = null;
+let _toolQuoteSequence = 0;
+let _engineQuoteSequence = 0;
+let _engineCapabilitiesById = new Map();
 
 async function apiRequest(path, options = {}, allowAnonymous = false) {
   const headers = { ...(options.headers || {}) };
@@ -52,37 +58,17 @@ async function apiRequest(path, options = {}, allowAnonymous = false) {
       ? payload.detail.map(item => `${item.loc?.at(-1) || 'Trường dữ liệu'}: ${item.msg}`).join(' · ')
       : payload?.detail || `Yêu cầu thất bại (HTTP ${response.status}).`;
     if (response.status === 401 && !allowAnonymous) {
-      showAuthDialog();
+      redirectToLogin();
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
   return payload;
 }
 
-async function apiGet(path) {
-  return apiRequest(path);
-}
-
-async function updateAIProviderStatus() {
-  const status = document.getElementById('builder-ai-status');
-  if (!status) return;
-  try {
-    const response = await fetch(`${API_BASE}/health`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const health = await response.json();
-    const configuredProviders = [
-      health.gemini_api === 'configured' ? 'Google Gemini' : null,
-      health.groq_api === 'configured' ? 'Groq' : null,
-      health.grok_api === 'configured' ? 'xAI Grok' : null
-    ].filter(Boolean);
-    status.textContent = configuredProviders.length
-      ? `Đã cấu hình: ${configuredProviders.join(', ')}.`
-      : 'Chưa cấu hình API key cho Gemini, Groq hoặc xAI Grok trên máy chủ.';
-    status.style.color = configuredProviders.length ? '#86efac' : '#fbbf24';
-  } catch {
-    status.textContent = 'Không kiểm tra được cấu hình AI. Hãy đảm bảo backend đang chạy.';
-    status.style.color = '#fbbf24';
-  }
+async function apiGet(path, allowAnonymous = false) {
+  return apiRequest(path, {}, allowAnonymous);
 }
 
 async function apiPost(path, body, allowAnonymous = false) {
@@ -178,243 +164,40 @@ function showToast(message, isError = false) {
   toast._timeout = window.setTimeout(() => { toast.hidden = true; }, 5000);
 }
 
+function redirectToLogin(options = {}) {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('auth');
+  const cleanSearch = params.toString() ? `?${params.toString()}` : '';
+  const defaultNext = `${window.location.pathname || '/studio'}${cleanSearch}${window.location.hash || ''}`;
+  const next = options.next || defaultNext;
+  const query = new URLSearchParams();
+  if (options.mode) query.set('mode', options.mode);
+  if (next && next !== '/login') query.set('next', next);
+  const url = `/login${query.toString() ? `?${query.toString()}` : ''}`;
+  try {
+    (window.top || window).location.assign(url);
+  } catch {
+    window.location.assign(url);
+  }
+}
+
 function showAuthDialog() {
-  if (document.getElementById('cinai-auth-overlay')) return;
-  const overlay = document.createElement('div');
-  overlay.id = 'cinai-auth-overlay';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#06060fee;display:grid;place-items:center;padding:20px;';
-  document.body.appendChild(overlay);
-  let mode = 'login';
-  let pendingContact = '';
-  let pendingChannel = 'email';
-  let pendingName = '';
-  let pendingPassword = '';
-  const fieldStyle = 'display:block;width:100%;box-sizing:border-box;margin:6px 0 14px;padding:11px;border-radius:9px;border:1px solid #44445c;background:#090914;color:#fff;';
-  const buttonStyle = 'width:100%;margin-top:10px;padding:9px;background:transparent;border:0;color:#c4b5fd;cursor:pointer;';
-
-  function loadGoogleIdentityServices() {
-    if (window.google?.accounts?.id) return Promise.resolve();
-    if (window._cinaiGoogleScriptPromise) return window._cinaiGoogleScriptPromise;
-    window._cinaiGoogleScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = resolve;
-      script.onerror = () => reject(new Error('Không tải được dịch vụ đăng nhập Google.'));
-      document.head.appendChild(script);
-    });
-    return window._cinaiGoogleScriptPromise;
-  }
-
-  async function setupGoogleButton(container) {
-    const status = container.querySelector('[data-google-status]');
-    try {
-      const config = await apiGet('/auth/google/config');
-      if (!config.configured || !config.client_id) {
-        status.textContent = 'Đăng nhập Google chưa được cấu hình.';
-        return;
-      }
-      await loadGoogleIdentityServices();
-      if (!container.isConnected) return;
-      window.google.accounts.id.initialize({
-        client_id: config.client_id,
-        callback: async ({ credential }) => {
-          try {
-            await apiPost('/auth/google', { credential }, true);
-            overlay.remove();
-            await initializeWorkspace();
-          } catch (requestError) {
-            const error = overlay.querySelector('#cinai-auth-error');
-            if (error) error.textContent = requestError.message;
-          }
-        }
-      });
-      window.google.accounts.id.renderButton(container.querySelector('[data-google-button]'), {
-        type: 'standard',
-        theme: 'filled_white',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'rectangular',
-        width: Math.min(364, Math.floor(container.clientWidth))
-      });
-      status.textContent = '';
-    } catch (error) {
-      status.textContent = error.message;
-    }
-  }
-
-  function render(message = '') {
-    const login = mode === 'login';
-    const registering = mode === 'register';
-    const verifyRegistration = mode === 'register-verify';
-    const forgot = mode === 'forgot';
-    const verifyReset = mode === 'forgot-verify';
-    const enteringContact = registering || forgot;
-    const enteringCode = verifyRegistration || verifyReset;
-    const title = login ? 'Đăng nhập CINAI'
-      : registering ? 'Tạo tài khoản'
-      : verifyRegistration ? 'Xác minh tài khoản'
-      : forgot ? 'Khôi phục mật khẩu' : 'Đặt mật khẩu mới';
-    const description = login ? 'Đăng nhập để truy cập và lưu dự án của bạn.'
-      : registering ? 'Đăng ký bằng email hoặc số điện thoại. CINAI sẽ gửi mã OTP để xác minh.'
-      : verifyRegistration ? `Nhập mã 6 số đã gửi đến ${escapeHtml(pendingContact)}.`
-      : forgot ? 'Nhập email hoặc số điện thoại đã đăng ký để nhận mã khôi phục.'
-      : `Nhập mã OTP đã gửi đến ${escapeHtml(pendingContact)} và tạo mật khẩu mới.`;
-    const contactFields = enteringContact ? `
-      ${registering ? `<label style="display:block;font-size:.85rem;">Họ và tên
-        <input name="full_name" autocomplete="name" required maxlength="120" style="${fieldStyle}">
-      </label>` : ''}
-      <label style="display:block;font-size:.85rem;">Hình thức xác minh
-        <select name="channel" required style="${fieldStyle}">
-          <option value="email" ${pendingChannel === 'email' ? 'selected' : ''}>Email</option>
-          <option value="phone" ${pendingChannel === 'phone' ? 'selected' : ''}>Số điện thoại</option>
-        </select>
-      </label>
-      <label style="display:block;font-size:.85rem;">${pendingChannel === 'phone' ? 'Số điện thoại' : 'Email'}
-        <input name="contact" type="text" autocomplete="${pendingChannel === 'phone' ? 'tel' : 'email'}" placeholder="${pendingChannel === 'phone' ? '+84901234567' : 'ban@example.com'}" required maxlength="254" style="${fieldStyle}">
-      </label>
-      ${registering ? `<label style="display:block;font-size:.85rem;">Mật khẩu (ít nhất 10 ký tự)
-        <input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128" style="${fieldStyle}">
-      </label>` : ''}` : '';
-    const codeFields = enteringCode ? `
-      <label style="display:block;font-size:.85rem;">Mã OTP
-        <input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required style="${fieldStyle}">
-      </label>
-      ${verifyReset ? `<label style="display:block;font-size:.85rem;">Mật khẩu mới (ít nhất 10 ký tự)
-        <input name="new_password" type="password" autocomplete="new-password" required minlength="10" maxlength="128" style="${fieldStyle}">
-      </label>` : ''}` : '';
-    const loginFields = login ? `
-      <label style="display:block;font-size:.85rem;">Email hoặc số điện thoại
-        <input name="identifier" type="text" autocomplete="username" required maxlength="254" style="${fieldStyle}">
-      </label>
-      <label style="display:block;font-size:.85rem;">Mật khẩu
-        <input name="password" type="password" autocomplete="current-password" required maxlength="128" style="${fieldStyle}">
-      </label>` : '';
-    const submitLabel = login ? 'Đăng nhập'
-      : registering ? 'Gửi mã xác minh'
-      : verifyRegistration ? 'Xác minh và tạo tài khoản'
-      : forgot ? 'Gửi mã khôi phục' : 'Đặt lại mật khẩu';
-    const links = login
-      ? `<button type="button" data-mode="forgot" style="${buttonStyle}">Quên mật khẩu?</button>
-         <button type="button" data-mode="register" style="${buttonStyle}">Chưa có tài khoản? Đăng ký</button>`
-      : registering
-        ? `<button type="button" data-mode="login" style="${buttonStyle}">Đã có tài khoản? Đăng nhập</button>`
-        : enteringCode
-          ? `<button type="button" data-resend="true" style="${buttonStyle}">Gửi lại mã OTP</button>
-             <button type="button" data-mode="${verifyRegistration ? 'register' : 'forgot'}" style="${buttonStyle}">Đổi email/số điện thoại</button>`
-          : `<button type="button" data-mode="login" style="${buttonStyle}">Quay lại đăng nhập</button>`;
-    const socialLogin = login || registering;
-    overlay.innerHTML = `
-      <form id="cinai-auth-form" style="position:relative;width:min(100%,420px);max-height:90vh;overflow:auto;background:#111124;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:28px;color:#f0f0ff;">
-        <button type="button" data-close-auth aria-label="Đóng đăng nhập" title="Đóng" style="position:absolute;top:14px;right:14px;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#a1a1bd;font-size:1.5rem;line-height:1;cursor:pointer;">×</button>
-        <h2 style="margin:0 38px 6px 0;font-size:1.5rem;">${title}</h2>
-        <p style="color:#a1a1bd;margin:0 0 20px;">${description}</p>
-        ${socialLogin ? `
-          <div data-google-container style="display:grid;justify-items:center;gap:6px;margin-bottom:16px;">
-            <div data-google-button></div>
-            <span data-google-status role="status" style="min-height:16px;color:#a1a1bd;font-size:.75rem;text-align:center;"></span>
-          </div>
-          <div style="display:flex;align-items:center;gap:12px;margin:12px 0;color:#77778f;font-size:.8rem;">
-            <span style="height:1px;flex:1;background:rgba(255,255,255,.1);"></span>Hoặc
-            <span style="height:1px;flex:1;background:rgba(255,255,255,.1);"></span>
-          </div>` : ''}
-        ${loginFields}${contactFields}${codeFields}
-        <p id="cinai-auth-error" role="alert" style="min-height:20px;color:#fb7185;font-size:.85rem;"></p>
-        <button id="cinai-auth-submit" type="submit" class="btn btn-primary" style="width:100%;padding:12px;">${submitLabel}</button>
-        ${links}
-      </form>`;
-    overlay.querySelector('#cinai-auth-error').textContent = message;
-    overlay.querySelector('[data-close-auth]').addEventListener('click', () => overlay.remove());
-    if (socialLogin) setupGoogleButton(overlay.querySelector('[data-google-container]'));
-    overlay.querySelectorAll('[data-mode]').forEach(button => {
-      button.addEventListener('click', () => {
-        mode = button.dataset.mode;
-        render();
-      });
-    });
-    overlay.querySelector('select[name="channel"]')?.addEventListener('change', event => {
-      pendingChannel = event.target.value;
-      render();
-    });
-    overlay.querySelector('[data-resend]')?.addEventListener('click', async () => {
-      try {
-        const purpose = verifyRegistration ? 'register' : 'password_reset';
-        const result = await apiPost('/auth/otp/request', {
-          channel: pendingChannel, contact: pendingContact, purpose
-        }, true);
-        render(result.message);
-      } catch (requestError) {
-        render(requestError.message);
-      }
-    });
-    overlay.querySelector('input')?.focus();
-    overlay.onkeydown = event => {
-      if (event.key === 'Escape') overlay.remove();
-    };
-    overlay.querySelector('#cinai-auth-form').addEventListener('submit', async event => {
-      event.preventDefault();
-      const formData = new FormData(event.currentTarget);
-      const values = Object.fromEntries(formData.entries());
-      const error = overlay.querySelector('#cinai-auth-error');
-      try {
-        if (login) {
-          await apiPost('/auth/login', {
-            identifier: String(values.identifier).trim(),
-            password: values.password
-          }, true);
-          overlay.remove();
-          await initializeWorkspace();
-          return;
-        }
-        if (enteringContact) {
-          pendingChannel = values.channel;
-          pendingContact = String(values.contact).trim();
-          if (registering) {
-            pendingName = String(values.full_name).trim();
-            pendingPassword = values.password;
-          }
-          const result = await apiPost('/auth/otp/request', {
-            channel: pendingChannel,
-            contact: pendingContact,
-            purpose: registering ? 'register' : 'password_reset'
-          }, true);
-          mode = registering ? 'register-verify' : 'forgot-verify';
-          render(result.message);
-          return;
-        }
-        if (verifyRegistration) {
-          await apiPost('/auth/register/verify', {
-            channel: pendingChannel,
-            contact: pendingContact,
-            otp: values.otp,
-            password: pendingPassword,
-            full_name: pendingName
-          }, true);
-          overlay.remove();
-          await initializeWorkspace();
-          return;
-        }
-        const result = await apiPost('/auth/password/reset', {
-          channel: pendingChannel,
-          contact: pendingContact,
-          otp: values.otp,
-          new_password: values.new_password
-        }, true);
-        mode = 'login';
-        render(result.message);
-      } catch (requestError) {
-        error.textContent = requestError.message;
-      }
-    });
-  }
-
-  render();
+  redirectToLogin();
 }
 
 async function initializeWorkspace() {
+  let user;
   try {
-    const user = await apiGet('/auth/me');
+    user = await apiGet('/auth/me', true);
+  } catch (error) {
+    if (error?.status === 401) {
+      redirectToLogin();
+      return false;
+    }
+    showToast(error.message, true);
+    return false;
+  }
+  try {
     const name = document.getElementById('current-user-name');
     const avatar = document.getElementById('current-user-avatar');
     const userStatus = document.getElementById('current-user-status');
@@ -436,18 +219,19 @@ async function initializeWorkspace() {
     const pendingAction = _pendingProjectAction;
     _pendingProjectAction = null;
     if (pendingAction) await pendingAction();
+    return true;
   } catch (error) {
     showToast(error.message, true);
+    return false;
   }
 }
 
 function requireSelectedProject(action) {
   if (currentProjectId) return true;
   const userStatus = document.getElementById('current-user-status')?.textContent || '';
-  if (/chưa đăng nhập/i.test(userStatus)) {
+  if (/đăng nhập/i.test(userStatus)) {
     _pendingProjectAction = action;
-    showAuthDialog();
-    showToast('Hãy đăng nhập hoặc đăng ký trước. CINAI sẽ tự tạo và chọn dự án cho bạn.', true);
+    redirectToLogin();
     return false;
   }
   showToast('Chưa có dự án được chọn. Hãy đăng nhập lại để tải dự án của bạn.', true);
@@ -456,13 +240,15 @@ function requireSelectedProject(action) {
 
 function addLogoutButton() {
   const topbar = document.querySelector('.studio-topbar');
-  if (!topbar || document.getElementById('cinai-logout-button')) return;
+  if (!topbar) return;
+  document.getElementById('cinai-login-link')?.remove();
+  if (document.getElementById('cinai-logout-button')) return;
   const button = document.createElement('button');
   button.id = 'cinai-logout-button';
   button.type = 'button';
   button.textContent = 'Đăng xuất';
-  button.className = 'btn btn-ghost';
-  button.style.cssText = 'margin-left:auto;padding:7px 12px;font-size:.8rem;';
+  button.className = 'btn btn-ghost topbar-btn-compact';
+  button.style.cssText = 'white-space:nowrap;flex:0 0 auto;';
   button.addEventListener('click', async () => {
     try {
       await apiPost('/auth/logout', {});
@@ -476,7 +262,11 @@ function addLogoutButton() {
     _assetPollingTimer = null;
     _generatedConcepts = [];
     button.remove();
-    showAuthDialog();
+    try {
+      (window.top || window).location.assign('/login');
+    } catch {
+      window.location.assign('/login');
+    }
   });
   topbar.appendChild(button);
 }
@@ -526,11 +316,15 @@ async function loadScreenData(tabId) {
       case 'asset-library':    await loadMediaUploadScenes(); await loadAssets(); break;
       case 'analytics':        await loadAnalytics();   break;
       case 'story-workspace':  await loadStory();       break;
-      case 'video-preview':    await loadMediaCapabilities(); break;
+      case 'video-preview':
+        await loadEngineCapabilities();
+        await updateEnginePricePreview();
+        break;
+      case 'video-editor':     await loadVideoEditor(); break;
       case 'idea-builder':
         if (!_generatedConcepts.length) {
           const concepts = document.getElementById('builder-concepts-container');
-          if (concepts) concepts.innerHTML = '<div class="empty-state">Chưa có gợi ý. Nhập ý tưởng, chọn Gemini, Groq hoặc xAI Grok rồi tạo gợi ý.</div>';
+          if (concepts) concepts.innerHTML = '<div class="empty-state">Chưa có gợi ý. Nhập ý tưởng, chọn một AI đã cấu hình rồi tạo gợi ý.</div>';
         }
         break;
     }
@@ -541,7 +335,7 @@ async function loadScreenData(tabId) {
 
 const projectStepTabs = [
   'idea-builder', 'story-workspace', 'character-studio', 'world-builder',
-  'scene-editor', 'asset-library', 'video-preview', 'asset-library', 'video-preview'
+  'scene-editor', 'asset-library', 'video-preview', 'asset-library', 'video-editor'
 ];
 
 async function loadProjects() {
@@ -736,12 +530,12 @@ async function loadDashboard() {
       { done: !!pipeline.story_bible, title: 'Bước 2: Hoàn thiện kịch bản', description: 'Biến ý tưởng thành cốt truyện và hồ sơ nhân vật.', tab: 'story-workspace', button: 'Mở kịch bản →' },
       { done: !!pipeline.script, title: 'Bước 3: Chia câu chuyện thành phân cảnh', description: 'Rà soát từng cảnh trước khi tạo tư liệu.', tab: 'scene-editor', button: 'Mở phân cảnh →' },
       { done: Number(pipeline.approved_assets || 0) > 0, title: 'Bước 4: Chuẩn bị hình ảnh và giọng đọc', description: 'Tạo hoặc thêm tư liệu cho các cảnh.', tab: 'asset-library', button: 'Mở thư viện tư liệu →' },
-      { done: !!pipeline.ready_video, title: 'Bước 5: Xem và xuất video', description: 'Khi đã có tư liệu cần thiết, tạo bản video để xem.', tab: 'video-preview', button: 'Mở phần video →' }
+      { done: !!pipeline.ready_video, title: 'Bước 5: Xem và xuất video', description: 'Khi đã có tư liệu cần thiết, tạo bản video để xem.', tab: 'video-editor', button: 'Mở phần dựng phim →' }
     ];
     const next = guideStages.find(stage => !stage.done) || {
       title: 'Bạn đã hoàn thành các bước chính',
       description: 'Bạn có thể xem lại video hoặc tiếp tục chỉnh sửa dự án.',
-      tab: 'video-preview',
+      tab: 'video-editor',
       button: 'Xem video →'
     };
     const guideTitle = document.getElementById('guide-next-title');
@@ -936,7 +730,7 @@ async function loadCharacters() {
             <span style="display: block; font-size: 0.85rem; font-weight: 700; color: #4ade80;">${escapeHtml(c.voice_profile || '—')}</span>
           </div>
           <div style="display:flex;gap:8px;">
-            <button type="button" onclick="previewCharacterVoice(this)" data-voice="${escapeHtml(c.edge_tts_voice || (/Neural$/i.test(c.voice_profile || '') ? c.voice_profile : 'vi-VN-HoaiMyNeural'))}" data-character="${escapeHtml(c.name)}" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thá»­</button>
+            <button type="button" onclick="previewCharacterVoice(this)" data-voice="${escapeHtml(c.edge_tts_voice || (/Neural$/i.test(c.voice_profile || '') ? c.voice_profile : 'vi-VN-HoaiMyNeural'))}" data-character="${escapeHtml(c.name)}" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thử</button>
             <button type="button" onclick="deleteCharacter(${Number(c.id)}, '${escapeHtml(c.name)}')" class="btn btn-ghost" style="padding: 6px 12px; font-size: 0.78rem; color:#f87171; border-color:rgba(248,113,113,0.3);" title="Xóa nhân vật">🗑️ Xóa</button>
           </div>
         </div>
@@ -1149,7 +943,7 @@ function showEditSceneDialog(sceneId) {
         <label style="font-size:.82rem;color:var(--muted);">Hiệu ứng âm thanh<input name="sfx" maxlength="500" style="${sceneFieldStyle}"></label>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
-        <button type="button" data-cancel class="btn btn-ghost" style="padding:9px 16px;">Há»§y</button>
+        <button type="button" data-cancel class="btn btn-ghost" style="padding:9px 16px;">Hủy</button>
         <button type="submit" class="btn btn-primary" style="padding:9px 16px;">Lưu thay đổi</button>
       </div>
     </form>`;
@@ -1474,7 +1268,7 @@ async function loadProjectEpisodes() {
       <article style="margin-bottom:6px;padding:8px;border:1px solid var(--border);border-radius:8px;">
         <strong style="font-size:.8rem;">Mùa ${Number(season.season_number)} · ${escapeHtml(season.title)}</strong>
         <span style="display:block;color:var(--muted);font-size:.72rem;">${Number(season.episode_count)} tập</span>
-        <button onclick="editStorySeason(${Number(season.season_number)})" class="btn btn-ghost" style="margin-top:5px;padding:4px 7px;font-size:.7rem;">Sá»­a</button>
+        <button onclick="editStorySeason(${Number(season.season_number)})" class="btn btn-ghost" style="margin-top:5px;padding:4px 7px;font-size:.7rem;">Sửa</button>
         ${Number(season.season_number) > 1 && Number(season.episode_count) === 0 ? `<button onclick="deleteStorySeason(${Number(season.season_number)})" class="btn btn-ghost" style="margin-top:5px;padding:4px 7px;font-size:.7rem;">Xóa</button>` : ''}
       </article>
     `).join('') : '<div class="empty-state" style="padding:8px;">Chưa có mùa.</div>';
@@ -1624,6 +1418,9 @@ async function selectStoryEpisode(episodeNumber) {
   }
   await loadStory();
   await loadScenes();
+  if (document.getElementById('view-video-editor')?.classList.contains('active')) {
+    await loadVideoEditor();
+  }
 }
 
 async function restoreGeneration(generationId) {
@@ -1910,7 +1707,7 @@ function renderConceptCards(concepts) {
 
 async function triggerGenerateConcepts() {
   const idea = document.getElementById('builder-idea-input')?.value.trim();
-  const selectedGenre = document.getElementById('builder-genre-select')?.value || 'Tá»± do';
+  const selectedGenre = document.getElementById('builder-genre-select')?.value || 'Tự do';
   const customGenre = document.getElementById('builder-custom-genre')?.value.trim();
   const genre = selectedGenre === 'custom' ? customGenre : selectedGenre;
   const aiProvider = document.getElementById('builder-ai-provider')?.value || 'gemini';
@@ -1926,7 +1723,9 @@ async function triggerGenerateConcepts() {
   const providerName = {
     gemini: 'Gemini',
     groq: 'Groq',
-    grok: 'xAI Grok'
+    grok: 'xAI Grok',
+    deepseek: 'DeepSeek',
+    openai: 'OpenAI'
   }[aiProvider] || 'AI';
   if (buttonText) buttonText.textContent = `${providerName} đang xử lý...`;
   try {
@@ -2049,10 +1848,176 @@ async function approveAsset(assetId) {
   }
 }
 
+function updateRenderProgress(statusText, detailText, state = 'draft') {
+  const status = document.getElementById('video-render-progress-status');
+  const detail = document.getElementById('video-render-progress-detail');
+  const badge = document.getElementById('video-render-status');
+  if (status) status.textContent = statusText;
+  if (detail) detail.textContent = detailText;
+  if (badge) {
+    badge.textContent = statusText;
+    badge.className = `status-badge ${state === 'ready' ? 'badge-approved' : state === 'failed' ? 'badge-failed' : 'badge-draft'}`;
+  }
+}
+
+function showCompletedVideoRender(render) {
+  const video = document.getElementById('project-rendered-video');
+  const download = document.getElementById('project-video-download-link');
+  const placeholder = document.getElementById('project-video-preview-placeholder');
+  const resolution = document.getElementById('video-export-resolution');
+  const aspect = document.getElementById('video-export-aspect');
+  if (video) {
+    video.src = render.file_url;
+    video.hidden = false;
+    video.load();
+  }
+  if (download) {
+    download.href = render.file_url;
+    download.download = `cinai-render-${render.id}.mp4`;
+    download.hidden = false;
+    download.textContent = `Tải bản dựng #${render.id} (${render.resolution || '720p'})`;
+  }
+  if (placeholder) placeholder.hidden = true;
+  if (resolution && render.resolution) resolution.value = render.resolution;
+  if (aspect && render.aspect_ratio) aspect.value = render.aspect_ratio;
+  _readyRenderId = Number(render.id);
+  const renderButton = document.querySelector('#view-video-editor button[onclick="renderProjectVideo()"]');
+  if (renderButton) renderButton.textContent = 'Dựng video mới';
+  updateRenderProgress(
+    'Render hoàn tất',
+    `Tập ${render.episode_number || currentEpisodeNumber} · ${render.resolution || '720p'} · ${render.aspect_ratio || '16:9'}`,
+    'ready'
+  );
+}
+
+async function loadLatestVideoRender() {
+  _readyRenderId = null;
+  const video = document.getElementById('project-rendered-video');
+  const download = document.getElementById('project-video-download-link');
+  const placeholder = document.getElementById('project-video-preview-placeholder');
+  if (video) {
+    video.pause();
+    video.removeAttribute('src');
+    video.hidden = true;
+    video.load();
+  }
+  if (download) download.hidden = true;
+  if (placeholder) {
+    placeholder.hidden = false;
+    placeholder.textContent = currentProjectId
+      ? 'Chưa có video hoàn chỉnh cho tập này. Hoàn tất và duyệt tư liệu ở các cảnh trước khi dựng phim.'
+      : 'Chọn dự án để xem và dựng video.';
+  }
+  updateRenderProgress(
+    'Chưa render',
+    'Chọn độ phân giải và tỉ lệ, sau đó dựng video từ các cảnh đã duyệt.',
+    'draft'
+  );
+  if (!currentProjectId) return;
+  try {
+    const render = await apiGet(
+      `/media/projects/${currentProjectId}/renders/latest?episode_number=${currentEpisodeNumber}`
+    );
+    if (render.status !== 'ready' || !render.file_url) return;
+
+    showCompletedVideoRender(render);
+  } catch (error) {
+    if (!error.message.includes('chưa có video render hoàn tất')) {
+      updateRenderProgress('Không tải được trạng thái render', error.message, 'failed');
+    }
+  }
+}
+
+async function loadVideoRenderHistory() {
+  const history = document.getElementById('video-render-history');
+  if (!history) return;
+  if (!currentProjectId) {
+    history.innerHTML = '<div class="empty-state">Chọn dự án để xem các bản dựng.</div>';
+    return;
+  }
+  history.textContent = 'Đang tải lịch sử bản dựng…';
+  try {
+    const response = await apiGet(
+      `/media/projects/${currentProjectId}/renders?episode_number=${currentEpisodeNumber}`
+    );
+    const renders = Array.isArray(response.renders) ? response.renders : [];
+    if (!renders.length) {
+      history.innerHTML = '<div class="empty-state">Chưa có bản dựng cho tập này. Hoàn tất ảnh và âm thanh ở các bước trước rồi chọn “Dựng video từ ảnh và âm thanh”.</div>';
+      return;
+    }
+    history.innerHTML = renders.map(render => {
+      const renderId = Number(render.id);
+      if (!Number.isSafeInteger(renderId) || renderId < 1) return '';
+      const state = String(render.status || '').toLowerCase();
+      const stateLabel = state === 'ready'
+        ? 'Hoàn tất'
+        : state === 'failed'
+          ? 'Thất bại'
+          : 'Đang dựng';
+      const action = state === 'ready' && render.file_url
+        ? `selectVideoRender(${renderId})`
+        : state === 'failed'
+          ? `prepareVideoRenderRetry(${renderId})`
+          : '';
+      const disabled = action ? '' : 'disabled';
+      const createdAt = render.created_at
+        ? new Date(render.created_at).toLocaleString('vi-VN')
+        : '';
+      return `<button type="button" ${disabled} ${action ? `onclick="${action}"` : ''}
+        style="display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.025);color:var(--text);text-align:left;">
+        <span><strong>Bản dựng #${renderId}</strong><br><small>${escapeHtml(render.resolution || '720p')} · ${escapeHtml(render.aspect_ratio || '16:9')} · ${escapeHtml(createdAt)}</small></span>
+        <span>${stateLabel}${state === 'failed' && render.error_message ? `<br><small>${escapeHtml(render.error_message)}</small>` : ''}</span>
+      </button>`;
+    }).join('');
+  } catch (error) {
+    history.innerHTML = `<div class="empty-state" role="alert">Không tải được lịch sử bản dựng: ${escapeHtml(error.message)}</div>`;
+  }
+}
+
+async function selectVideoRender(renderId) {
+  try {
+    const render = await apiGet(
+      `/media/projects/${currentProjectId}/renders/${renderId}`
+    );
+    if (render.status !== 'ready' || !render.file_url) {
+      throw new Error('Bản dựng này chưa có video hoàn chỉnh.');
+    }
+    _failedRenderId = null;
+    showCompletedVideoRender(render);
+    await loadSocialPublishingForm();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function prepareVideoRenderRetry(renderId) {
+  _failedRenderId = Number(renderId);
+  const button = document.querySelector('#view-video-editor button[onclick="renderProjectVideo()"]');
+  if (button) button.textContent = 'Thử dựng lại bản lỗi';
+  updateRenderProgress('Bản dựng thất bại', 'Chọn “Thử dựng lại bản lỗi” để chạy lại tác vụ.', 'failed');
+}
+
+async function loadVideoEditor() {
+  const subtitleLink = document.getElementById('subtitle-download-link');
+  if (subtitleLink && currentProjectId) {
+    subtitleLink.href = `${API_BASE}/media/projects/${currentProjectId}/episodes/${currentEpisodeNumber}/subtitles.srt`;
+    subtitleLink.setAttribute('aria-disabled', 'false');
+  } else if (subtitleLink) {
+    subtitleLink.removeAttribute('href');
+    subtitleLink.setAttribute('aria-disabled', 'true');
+  }
+  await loadMediaCapabilities();
+  await loadLatestVideoRender();
+  await loadVideoRenderHistory();
+  await loadSocialPublishingForm();
+}
+
 async function renderProjectVideo() {
   if (!currentProjectId) return showToast('Chưa có dự án được chọn.', true);
   const status = document.getElementById('video-render-status');
-  const renderButton = document.querySelector('#view-video-preview button[onclick="renderProjectVideo()"]');
+  const renderButton = document.querySelector('#view-video-editor button[onclick="renderProjectVideo()"]');
+  let resolution = document.getElementById('video-export-resolution')?.value || '720p';
+  let aspectRatio = document.getElementById('video-export-aspect')?.value || '16:9';
   try {
     if (renderButton) renderButton.disabled = true;
     const queued = _failedRenderId
@@ -2060,11 +2025,18 @@ async function renderProjectVideo() {
         `/media/projects/${currentProjectId}/renders/${_failedRenderId}/retry`, {}
       )
       : await apiPost(
-        `/media/projects/${currentProjectId}/render?episode_number=${currentEpisodeNumber}`, {}
+        `/media/projects/${currentProjectId}/render?${new URLSearchParams({
+          episode_number: String(currentEpisodeNumber),
+          resolution,
+          aspect_ratio: aspectRatio
+        })}`, {}
       );
+    resolution = queued.resolution || resolution;
+    aspectRatio = queued.aspect_ratio || aspectRatio;
     _failedRenderId = null;
     if (renderButton) renderButton.textContent = 'Đang dựng video...';
     if (status) status.textContent = 'Đang render video...';
+    updateRenderProgress('Đang render', `${resolution} · ${aspectRatio}`);
     let result = queued;
     for (let attempt = 0; attempt < 120; attempt += 1) {
       await new Promise(resolve => window.setTimeout(resolve, 3000));
@@ -2072,33 +2044,24 @@ async function renderProjectVideo() {
       if (result.status === 'ready' || result.status === 'failed') break;
     }
     if (result.status === 'ready' && result.file_url) {
-      const video = document.getElementById('cinai-rendered-video');
-      if (video) {
-        video.src = result.file_url;
-        video.style.display = 'block';
-        video.load();
-      }
-      const download = document.getElementById('video-download-link');
-      if (download) {
-        download.href = result.file_url;
-        download.download = `cinai-render-${queued.render_id}.mp4`;
-        download.style.display = 'block';
-      }
-      const placeholder = document.getElementById('video-preview-placeholder');
-      if (placeholder) placeholder.style.display = 'none';
-      _readyRenderId = Number(result.id || queued.render_id);
+      showCompletedVideoRender(result);
       const publishForm = document.getElementById('social-publish-form');
       if (publishForm) publishForm.hidden = false;
       if (status) status.textContent = 'Video đã render xong.';
-      if (renderButton) renderButton.textContent = 'Dá»±ng video má»›i';
+      await loadVideoRenderHistory();
+      await loadSocialPublishingForm();
+      if (renderButton) renderButton.textContent = 'Dựng video mới';
     } else if (result.status === 'failed') {
       _failedRenderId = result.id || queued.render_id;
+      updateRenderProgress('Render thất bại', result.error_message || 'FFmpeg render thất bại.', 'failed');
       throw new Error(result.error_message || 'FFmpeg render thất bại.');
     } else {
       if (status) status.textContent = 'Tác vụ vẫn đang chạy. Bạn có thể tải lại trang sau.';
     }
   } catch (error) {
     if (status) status.textContent = error.message;
+    updateRenderProgress('Không thể render', error.message, 'failed');
+    await loadVideoRenderHistory();
     if (renderButton) {
       renderButton.textContent = _failedRenderId ? 'Thử render lại' : 'Dựng video từ ảnh và âm thanh';
     }
@@ -2111,13 +2074,18 @@ async function renderProjectVideo() {
 function updateEngineSourceHint() {
   const engineId = document.getElementById('video-engine-select')?.value;
   const hint = document.getElementById('engine-source-hint');
+  const imageRow = document.getElementById('engine-image-url-row');
+  const imageProviders = ['replicate', 'fal', 'runway', 'luma'];
+  if (imageRow) imageRow.hidden = !imageProviders.includes(engineId);
   if (!hint) return;
-  hint.hidden = engineId !== 'narratoai';
+  hint.hidden = !['narratoai', 'huggingface'].includes(engineId);
   hint.textContent = engineId === 'narratoai'
     ? (_readyRenderId
       ? `NarratoAI sẽ biên tập video render #${_readyRenderId} gần nhất của dự án.`
       : 'Hãy render video dự án trước khi dùng NarratoAI.')
-    : '';
+    : engineId === 'huggingface'
+      ? 'Hugging Face tạo video đồng bộ; thời gian chờ phụ thuộc model và có thể vượt giới hạn của hosting.'
+      : '';
 }
 
 async function startEngineVideo() {
@@ -2128,8 +2096,15 @@ async function startEngineVideo() {
   const status = document.getElementById('engine-job-status');
   const button = document.getElementById('engine-job-button');
   const aspect = document.getElementById('video-engine-aspect')?.value || '9:16';
-  if (!engineId || !prompt || prompt.length < 8) {
+  const imageUrl = document.getElementById('video-engine-image-url')?.value.trim();
+  if (!engineId) {
+    return showToast('Chưa có engine nào được cấu hình.', true);
+  }
+  if (!prompt || prompt.length < 8) {
     return showToast('Nhập mô tả từ 8 ký tự trở lên.', true);
+  }
+  if (!_engineCapabilitiesById.get(engineId)?.configured) {
+    return showToast('Engine này chưa được cấu hình hoặc chưa kiểm tra được trạng thái.', true);
   }
   if (!confirmed) {
     return showToast('Xác nhận xử lý nội dung qua dịch vụ AI bên ngoài.', true);
@@ -2146,20 +2121,27 @@ async function startEngineVideo() {
       prompt,
       aspect_ratio: aspect,
       confirm_external_processing: true,
+      ...(['replicate', 'fal', 'runway', 'luma'].includes(engineId) && imageUrl
+        ? { image_url: imageUrl }
+        : {}),
       ...(engineId === 'narratoai' ? { source_render_id: _readyRenderId } : {})
     };
     const job = await apiPost(
       `/media/projects/${currentProjectId}/engine-jobs`,
       request
     );
-    if (status) status.textContent = `${job.message} Mã tác vụ CINAI: ${job.id}`;
+    if (job.remaining_credits !== undefined) updateCreditDisplay(job.remaining_credits);
+    if (status) {
+      status.textContent = `${job.message} Mã tác vụ CINAI: ${job.id}. Đã trừ ${formatXu(job.credits_deducted)} (${job.billing_detail}).`;
+    }
 
     let result = job;
-    for (let attempt = 0; attempt < 240; attempt += 1) {
+    for (let attempt = 0; result.status !== 'ready' && result.status !== 'failed' && attempt < 240; attempt += 1) {
       await new Promise(resolve => window.setTimeout(resolve, 3000));
       result = await apiGet(
         `/media/projects/${currentProjectId}/engine-jobs/${job.id}`
       );
+      if (result.remaining_credits !== undefined) updateCreditDisplay(result.remaining_credits);
       if (status) {
         status.textContent = `${result.message || 'Engine đang xử lý video.'} ${result.progress || 0}%`;
       }
@@ -2167,60 +2149,140 @@ async function startEngineVideo() {
     }
 
     if (result.status === 'ready' && result.video_url) {
-      const video = document.getElementById('cinai-rendered-video');
+      const video = document.getElementById('engine-rendered-video');
       if (video) {
         video.src = result.video_url;
-        video.style.display = 'block';
+        video.hidden = false;
         video.load();
       }
-      const download = document.getElementById('video-download-link');
+      const download = document.getElementById('engine-video-download-link');
       if (download) {
         download.href = result.video_url;
         download.download = `cinai-${engineId}-${job.id}.mp4`;
-        download.style.display = 'block';
+        download.hidden = false;
       }
-      const placeholder = document.getElementById('video-preview-placeholder');
-      if (placeholder) placeholder.style.display = 'none';
-      const publishForm = document.getElementById('social-publish-form');
-      if (publishForm) publishForm.hidden = true;
+      const placeholder = document.getElementById('engine-video-placeholder');
+      if (placeholder) placeholder.hidden = true;
       if (status) status.textContent = 'Video đã hoàn tất. Có thể xem hoặc tải xuống.';
     } else if (result.status === 'failed') {
-      throw new Error(result.error_message || 'Engine không thể hoàn tất video.');
+      const refundNote = result.credits_refunded
+        ? ` Đã hoàn lại ${formatXu(result.credits_cost)}.`
+        : '';
+      throw new Error(`${result.error_message || 'Engine không thể hoàn tất video.'}${refundNote}`);
     } else {
       if (status) status.textContent = 'Tác vụ vẫn đang chạy. Bạn có thể tải lại trang sau.';
     }
   } catch (error) {
     if (status) status.textContent = error.message;
     showToast(error.message, true);
+    if (error?.status === 402) {
+      await fetchUserCredits();
+      openTopupModal();
+    } else if (error instanceof Error && error.message.includes('hoàn lại')) {
+      await fetchUserCredits();
+    }
   } finally {
     if (button) button.disabled = false;
   }
 }
 
+function refreshEngineAvailability() {
+  const select = document.getElementById('video-engine-select');
+  if (!select) return [];
+
+  const available = [];
+  Array.from(select.options).forEach(option => {
+    if (!option.value) return;
+    const capability = _engineCapabilitiesById.get(option.value);
+    const label = option.dataset.label || option.textContent.trim();
+    const rate = option.dataset.rateDisplay;
+    option.disabled = !capability?.configured;
+    option.textContent = [
+      label,
+      rate,
+      capability ? (capability.configured ? 'Đã cấu hình' : 'Chưa cấu hình') : 'Đang kiểm tra'
+    ].filter(Boolean).join(' · ');
+    if (capability?.configured) available.push(option);
+  });
+
+  const placeholder = select.querySelector('option[value=""]');
+  if (placeholder) {
+    placeholder.textContent = available.length
+      ? 'Chọn engine đã cấu hình'
+      : 'Chưa có engine nào được cấu hình';
+  }
+
+  if (!_engineCapabilitiesById.get(select.value)?.configured) {
+    select.value = available[0]?.value || '';
+  }
+  const button = document.getElementById('engine-job-button');
+  if (button) button.disabled = available.length === 0;
+  updateEngineSourceHint();
+  return available;
+}
+
 async function loadEngineCapabilities() {
   const status = document.getElementById('engine-config-status');
-  if (!status) return;
   try {
     const response = await apiGet('/media/engine-capabilities');
     const labels = {
       moneyprinterturbo: 'MoneyPrinterTurbo',
       agnes: 'Agnes',
       shortdeck: 'ShortDeck',
-      narratoai: 'NarratoAI'
+      narratoai: 'NarratoAI',
+      replicate: 'Replicate',
+      fal: 'fal.ai',
+      huggingface: 'Hugging Face',
+      runway: 'Runway',
+      luma: 'Luma AI'
     };
+    const configurationVariables = {
+      moneyprinterturbo: 'MONEYPRINTERTURBO_URL + MONEYPRINTERTURBO_API_KEY',
+      agnes: 'AGNES_VIDEO_URL + AGNES_SERVICE_TOKEN',
+      shortdeck: 'SHORTDECK_URL + SHORTDECK_SERVICE_TOKEN',
+      narratoai: 'NARRATOAI_BRIDGE_URL + NARRATOAI_BRIDGE_TOKEN'
+    };
+    _engineCapabilitiesById = new Map(
+      (response.engines || []).map(engine => [engine.id, engine])
+    );
+    const availableOptions = refreshEngineAvailability();
     const available = response.engines
       .filter(engine => engine.configured)
       .map(engine => labels[engine.id]);
-    status.textContent = available.length
-      ? `Engine đã cấu hình: ${available.join(', ')}`
-      : 'Chưa cấu hình engine ngoài. Cấu hình URL và service token ở backend để bật.';
+    const missingProviders = response.engines
+      .filter(engine => engine.id in labels && !engine.configured)
+      .map(engine => {
+        const missing = (engine.missing || []).join(' và ');
+        const hint = missing || configurationVariables[engine.id];
+        return `${labels[engine.id]}${hint ? ` (cần ${hint})` : ''}`;
+      });
+    const configuredText = available.length
+      ? `Đã cấu hình (chưa kiểm tra kết nối): ${available.join(', ')}.`
+      : 'Chưa có engine nào được cấu hình.';
+    const missingText = missingProviders.length
+      ? ` Cần thêm: ${missingProviders.join(', ')}.`
+      : '';
+    if (status) {
+      status.textContent = `${configuredText}${missingText} Thêm URL/token hoặc key/model trong backend/.env rồi khởi động lại backend. API có thể tính phí.`;
+    }
+    if (!availableOptions.length) {
+      const preview = document.getElementById('engine-price-preview');
+      if (preview) preview.textContent = 'Chưa thể tạo báo giá: hãy cấu hình ít nhất một engine trước.';
+    }
   } catch (error) {
-    status.textContent = `Không kiểm tra được engine: ${error.message}`;
+    _engineCapabilitiesById = new Map();
+    refreshEngineAvailability();
+    const select = document.getElementById('video-engine-select');
+    const placeholder = select?.querySelector('option[value=""]');
+    if (placeholder) placeholder.textContent = 'Không kiểm tra được trạng thái engine';
+    if (status) status.textContent = `Không kiểm tra được engine: ${error.message}`;
+    const preview = document.getElementById('engine-price-preview');
+    if (preview) preview.textContent = 'Không thể báo giá khi chưa kiểm tra được trạng thái engine.';
   }
 }
 
 async function loadMediaCapabilities() {
-  const section = document.querySelector('#view-video-preview .glass');
+  const section = document.querySelector('#view-video-editor .glass');
   if (!section) return;
   let status = document.getElementById('media-capability-status');
   if (!status) {
@@ -2230,10 +2292,6 @@ async function loadMediaCapabilities() {
     section.prepend(status);
   }
   status.textContent = 'Đang kiểm tra dịch vụ tạo media và FFmpeg…';
-  const subtitleLink = document.getElementById('subtitle-download-link');
-  if (subtitleLink && currentProjectId) {
-    subtitleLink.href = `${API_BASE}/media/projects/${currentProjectId}/episodes/${currentEpisodeNumber}/subtitles.srt`;
-  }
   try {
     const capabilities = await apiGet('/media/capabilities');
     const providerLabel = capabilities.image_provider === 'configured'
@@ -2247,8 +2305,6 @@ async function loadMediaCapabilities() {
   } catch (error) {
     status.textContent = `Không kiểm tra được media: ${error.message}`;
   }
-  await loadEngineCapabilities();
-  await loadSocialPublishingForm();
 }
 
 async function loadSocialPublishingForm() {
@@ -2262,13 +2318,7 @@ async function loadSocialPublishingForm() {
     return;
   }
   try {
-    const [social, latestRender] = await Promise.all([
-      apiGet(`/social/projects/${currentProjectId}/connections`),
-      apiGet(`/media/projects/${currentProjectId}/renders/latest?episode_number=${currentEpisodeNumber}`).catch(error => {
-        if (error.message.includes('chưa có video render hoàn tất')) return null;
-        throw error;
-      })
-    ]);
+    const social = await apiGet(`/social/projects/${currentProjectId}/connections`);
     const labels = {
       youtube: 'YouTube',
       tiktok: 'TikTok',
@@ -2279,7 +2329,6 @@ async function loadSocialPublishingForm() {
     platformSelect.innerHTML = connected.length
       ? connected.map(item => `<option value="${escapeHtml(item.platform)}">${escapeHtml(labels[item.platform])} · ${escapeHtml(item.account_name || '')}</option>`).join('')
       : '<option value="">Chưa có tài khoản kết nối</option>';
-    if (latestRender) _readyRenderId = Number(latestRender.id);
     if (connected.length && _readyRenderId) {
       form.hidden = false;
       status.textContent = `Video render #${_readyRenderId} sẵn sàng. Nội dung sẽ được gửi trực tiếp lên tài khoản đã kết nối.`;
@@ -2602,6 +2651,10 @@ async function publishRenderedVideo(event) {
       padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.04em;
     }
+    .api-status-pill { display: inline-flex; flex: 0 0 auto; white-space: nowrap; }
+    #view-asset-library h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #view-asset-library h1 .api-status-pill { margin-left: 0; }
+    #view-asset-library h1 .api-status-pill > span { margin-left: 0 !important; }
     .badge-approved { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); }
     .badge-review { background: rgba(234,179,8,0.15); color: #facc15; border: 1px solid rgba(234,179,8,0.3); }
     .badge-generating { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
@@ -2690,7 +2743,8 @@ async function publishRenderedVideo(event) {
       #dashboard-kpi-grid { grid-template-columns: 1fr 1fr !important; }
       #pipeline-status-grid { grid-template-columns: 1fr !important; }
       #view-story-workspace > div,
-      #view-video-preview > div { grid-template-columns: 1fr !important; }
+      #view-video-preview > div,
+      #view-video-editor > div { grid-template-columns: 1fr !important; }
       #view-analytics .analytics-recommendation-grid { grid-template-columns: 1fr !important; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -3350,14 +3404,6 @@ async function publishRenderedVideo(event) {
     .studio-body th { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0 !important; }
     .studio-body td { color: var(--secondary, #c2bdb2); }
     #cinai-toast { color: var(--text) !important; background: var(--surface) !important; border-color: var(--border) !important; border-radius: 8px !important; box-shadow: 0 8px 24px rgba(0,0,0,.24) !important; }
-    #cinai-auth-overlay { background: rgba(17,18,17,.82) !important; backdrop-filter: blur(4px); }
-    #cinai-auth-form { color: var(--text) !important; background: var(--ink2) !important; border-color: var(--border) !important; border-radius: 12px !important; box-shadow: none !important; }
-    #cinai-auth-form h2 { color: var(--text) !important; font-weight: 500 !important; }
-    #cinai-auth-form p, #cinai-auth-form label { color: var(--muted) !important; }
-    #cinai-auth-form #cinai-auth-error { color: #d98e84 !important; }
-    #cinai-auth-form input, #cinai-auth-form select { color: var(--text) !important; background: var(--ink) !important; border-color: var(--border) !important; border-radius: 8px !important; }
-    #cinai-auth-form [data-mode], #cinai-auth-form [data-resend] { color: var(--gold) !important; }
-    #cinai-auth-form [data-google-status], #cinai-auth-form [data-close-auth] { color: var(--muted) !important; }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: var(--ink2); }
     ::-webkit-scrollbar-thumb { border: 2px solid var(--ink2); border-radius: 6px; background: #56574f; }
@@ -3577,7 +3623,9 @@ async function publishRenderedVideo(event) {
       .project-detail-sidebar .project-detail-back, .project-detail-sidebar .project-sidebar-title { flex-basis: 100%; margin: 0 4px 4px; }
       .project-detail-sidebar .project-sidebar-group-label { flex-basis: 100%; margin-top: 8px; }
       .project-detail-sidebar .project-sidebar-step { width: 146px; }
-      #view-story-workspace > div, #view-video-preview > div { grid-template-columns: 1fr !important; }
+      #view-story-workspace > div,
+      #view-video-preview > div,
+      #view-video-editor > div { grid-template-columns: 1fr !important; }
       #dashboard-kpi-grid, #pipeline-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
     }
     @media (max-width: 480px) {
@@ -3924,7 +3972,7 @@ async function publishRenderedVideo(event) {
       <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="asset-library" onclick="switchTab('asset-library', this)">
         <span class="nav-stage-number" aria-hidden="true">08</span><span>Âm thanh</span>
       </button>
-      <button class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="video-preview" onclick="switchTab('video-preview', this)">
+      <button id="nav-btn-video-editor" class="nav-tab-btn nav-text-tab nav-workflow-tab" data-tab="video-editor" onclick="switchTab('video-editor', this)">
         <span class="nav-stage-number" aria-hidden="true">09</span><span>Dựng &amp; xuất phim</span>
       </button>
 
@@ -3974,7 +4022,7 @@ async function publishRenderedVideo(event) {
       <div class="studio-context-copy"><span>Dự án</span><strong id="current-project-title">CINAI</strong><i aria-hidden="true"></i><span>Quy trình: <b>Ý tưởng → Video 720p</b></span></div>
       <div class="studio-context-actions">
         <button class="btn btn-ghost" onclick="switchTab('idea-builder')">Bắt đầu tạo</button>
-        <button class="btn btn-primary" onclick="switchTab('video-preview')">Xem video</button>
+        <button class="btn btn-primary" onclick="switchTab('video-editor')">Xem video</button>
         <a href="index.html" class="btn btn-ghost">Về trang giới thiệu</a>
       </div>
     </div>
@@ -4230,15 +4278,16 @@ async function publishRenderedVideo(event) {
             <label for="builder-idea-input" style="display: block; font-size: 0.85rem; font-weight: 700; color: #c4b5fd; margin-bottom: 8px;">Ý tưởng phim của bạn</label>
             <textarea id="builder-idea-input" rows="3" placeholder="Ví dụ: Một người giao hàng phát hiện món hàng cuối cùng mình giao có thể thay đổi tương lai của thành phố." style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; color: #f0f0ff; font-size: 0.95rem; outline: none; margin-bottom: 16px;"></textarea>
 
-            <div class="builder-controls" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: center;">
+            <div class="builder-controls" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: start;">
               <div>
                 <label for="builder-ai-provider" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px;">CÔNG CỤ AI</label>
-                <select id="builder-ai-provider" class="builder-select" aria-describedby="builder-ai-status">
+                <select id="builder-ai-provider" class="builder-select">
                   <option value="gemini">Google Gemini</option>
                   <option value="groq">Groq</option>
                   <option value="grok">xAI Grok</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="openai">OpenAI</option>
                 </select>
-                <p id="builder-ai-status" role="status" style="min-height:1em;margin:6px 0 0;font-size:.72rem;color:var(--muted);">Đang kiểm tra cấu hình AI...</p>
               </div>
               <div>
                 <label for="builder-genre-select" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px;">THỂ LOẠI PHIM</label>
@@ -4254,12 +4303,12 @@ async function publishRenderedVideo(event) {
                   <option value="Lịch sử">Lịch sử</option>
                   <option value="Hoạt hình / Anime">Hoạt hình / Anime</option>
                   <option value="Tài liệu">Tài liệu</option>
-                  <option value="Tá»± do">Tá»± do</option>
+                  <option value="Tự do">Tự do</option>
                   <option value="custom">Tự nhập thể loại...</option>
                 </select>
                 <input id="builder-custom-genre" type="text" maxlength="80" placeholder="Nhập thể loại phim" aria-label="Thể loại phim tùy chỉnh" hidden style="width:100%;margin-top:8px;background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:10px;padding:10px 14px;color:#f0f0ff;font-size:.88rem;">
               </div>
-              <div style="align-self: flex-end;">
+              <div style="align-self: start; margin-top: 22px;">
                 <button onclick="triggerGenerateConcepts()" id="btn-builder-gen" class="btn btn-primary" style="padding: 11px 26px; font-size: 0.9rem;">
                   <span style="position:relative;z-index:1;" id="btn-builder-text">Tạo gợi ý câu chuyện</span>
                 </button>
@@ -4367,7 +4416,7 @@ async function publishRenderedVideo(event) {
                 <span style="font-size: 0.75rem; color: var(--muted);">Giọng đọc AI (Edge TTS):</span>
                 <span style="display: block; font-size: 0.85rem; font-weight: 700; color: #4ade80;">vi-VN-NamMinhNeural (Nam miền Bắc trầm ấm)</span>
               </div>
-              <button type="button" onclick="previewCharacterVoice(this)" data-voice="vi-VN-NamMinhNeural" data-character="Kha" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thá»­</button>
+              <button type="button" onclick="previewCharacterVoice(this)" data-voice="vi-VN-NamMinhNeural" data-character="Kha" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thử</button>
             </div>
           </div>
 
@@ -4401,7 +4450,7 @@ async function publishRenderedVideo(event) {
                 <span style="font-size: 0.75rem; color: var(--muted);">Giọng đọc AI (Edge TTS):</span>
                 <span style="display: block; font-size: 0.85rem; font-weight: 700; color: #22d3ee;">vi-VN-HoaiMyNeural (Nữ miền Nam dịu dàng)</span>
               </div>
-              <button type="button" onclick="previewCharacterVoice(this)" data-voice="vi-VN-HoaiMyNeural" data-character="Mya" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thá»­</button>
+              <button type="button" onclick="previewCharacterVoice(this)" data-voice="vi-VN-HoaiMyNeural" data-character="Mya" class="btn btn-ghost" style="padding: 6px 14px; font-size: 0.78rem;">Nghe thử</button>
             </div>
           </div>
         </div>
@@ -4463,7 +4512,7 @@ async function publishRenderedVideo(event) {
           </div>
           <div style="display: flex; gap: 10px;">
             <button onclick="switchTab('asset-library')" class="btn btn-ghost" style="padding: 8px 16px; font-size: 0.85rem;">Xem kho tư liệu →</button>
-            <button onclick="switchTab('video-preview')" class="btn btn-primary" style="padding: 8px 20px; font-size: 0.85rem;">Xem và xuất video</button>
+            <button onclick="switchTab('video-editor')" class="btn btn-primary" style="padding: 8px 20px; font-size: 0.85rem;">Xem và xuất video</button>
           </div>
         </div>
 
@@ -4553,24 +4602,33 @@ async function publishRenderedVideo(event) {
 
       <!-- ═════════ SCREEN 7: ASSET LIBRARY ═════════ -->
       <section id="view-asset-library" class="screen-view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 24px;">
           <div>
             <div style="font-size: 0.75rem; font-weight: 700; color: var(--gold); text-transform: uppercase;">Quản lý kho đa phương tiện</div>
             <h1 style="font-size: 1.8rem; font-weight: 900; letter-spacing: -0.03em;">Kho ảnh, âm thanh và video</h1>
             <p style="color: var(--muted); font-size: 0.9rem; margin-top: 4px;">Theo dõi trạng thái từng tư liệu: bản nháp, đang tạo, chờ duyệt, đã duyệt hoặc thất bại.</p>
           </div>
-          <form id="media-upload-form" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <label for="media-upload-type" style="font-size:.78rem;color:var(--muted);">Loại tư liệu</label>
-            <select id="media-upload-type" name="asset_type" required style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+          <form id="media-upload-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:end;gap:12px;width:100%;min-width:0;">
+            <label for="media-upload-type" style="display:grid;gap:6px;min-width:0;font-size:.78rem;color:var(--muted);">
+              Loại tư liệu
+              <select id="media-upload-type" name="asset_type" required style="width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
               <option value="visual">Ảnh</option><option value="audio">Âm thanh</option><option value="sfx">Hiệu ứng âm thanh</option><option value="video">Video</option><option value="background">Ảnh nền</option>
-            </select>
-            <label for="media-upload-scene" style="font-size:.78rem;color:var(--muted);">Phân cảnh</label>
-            <select id="media-upload-scene" name="scene_id" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+              </select>
+            </label>
+            <label for="media-upload-scene" style="display:grid;gap:6px;min-width:0;font-size:.78rem;color:var(--muted);">
+              Phân cảnh
+              <select id="media-upload-scene" name="scene_id" style="width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
               <option value="">Không gắn với phân cảnh</option>
-            </select>
-            <input id="media-upload-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,video/quicktime" required aria-label="Chọn tệp media" style="max-width:210px;color:var(--muted);font-size:.75rem;">
-            <button type="submit" class="btn btn-ghost" style="padding:9px 18px;font-size:.85rem;">Tải media lên</button>
-            <span style="font-size:.72rem;color:var(--muted);">Tối đa 100 MB · tệp tải lên cần duyệt</span>
+              </select>
+            </label>
+            <label for="media-upload-file" style="display:grid;gap:6px;min-width:0;font-size:.78rem;color:var(--muted);">
+              Tệp media
+              <input id="media-upload-file" name="file" type="file" accept="image/jpeg,image/png,image/webp,audio/mpeg,audio/wav,audio/ogg,audio/mp4,video/mp4,video/webm,video/quicktime" required style="width:100%;min-width:0;box-sizing:border-box;color:var(--muted);font-size:.75rem;">
+            </label>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;">
+              <button type="submit" class="btn btn-ghost" style="padding:9px 18px;font-size:.85rem;">Tải media lên</button>
+              <span style="font-size:.72rem;color:var(--muted);">Tối đa 100 MB · tệp tải lên cần duyệt</span>
+            </div>
           </form>
         </div>
 
@@ -4649,154 +4707,107 @@ async function publishRenderedVideo(event) {
         </div>
       </section>
 
-      <!-- ═════════ SCREEN 8: VIDEO PREVIEW ═════════ -->
+      <!-- SCREEN 7: VIDEO GENERATION -->
       <section id="view-video-preview" class="screen-view">
-        <div style="display: grid; grid-template-columns: 1fr 340px; gap: 24px;">
-          <!-- Left: Video Player Mockup -->
-          <div>
-            <div class="glass" style="border-radius: 20px; overflow: hidden; padding: 20px; margin-bottom: 20px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-weight: 800; font-size: 1rem; color: #f0f0ff;">Trình xem trước video dự án</span>
-                  <span id="video-render-status" class="status-badge badge-draft">Chưa render</span>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                  <span style="font-size: 0.75rem; color: #a78bfa; background: rgba(139,92,246,0.15); padding: 4px 10px; border-radius: 6px;">720p · 24fps</span>
-                  <span style="font-size: 0.75rem; color: #22d3ee; background: rgba(34,211,238,0.15); padding: 4px 10px; border-radius: 6px;">Thời lượng theo các cảnh</span>
-                </div>
-              </div>
-
-              <button onclick="renderProjectVideo()" class="btn btn-primary" style="margin-bottom:12px;padding:9px 16px;">Dựng video từ ảnh và âm thanh</button>
+        <div style="max-width:1000px;"><div class="glass" style="padding:24px;border-radius:20px;">
+          <h1 style="margin:0 0 8px;font-size:1.5rem;">Tạo video</h1>
+          <p style="margin:0 0 20px;color:var(--muted);">Tạo video bằng engine đã kết nối. Video ghép từ các cảnh của dự án sẽ được quản lý ở bước Dựng &amp; xuất phim.</p>
               <div style="margin:12px 0 16px;padding:16px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025);">
                 <h3 style="margin:0 0 10px;font-size:.95rem;">Dùng engine video ngoài</h3>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:start;gap:10px;">
                   <label style="display:grid;gap:5px;font-size:.78rem;color:var(--muted);">
                     Engine
-                    <select id="video-engine-select" onchange="updateEngineSourceHint()" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
-                      <option value="moneyprinterturbo">MoneyPrinterTurbo</option>
-                      <option value="agnes">Agnes</option>
-                      <option value="shortdeck">ShortDeck</option>
-                      <option value="narratoai">NarratoAI · biên tập video có sẵn</option>
+                    <select id="video-engine-select" onchange="updateEngineSourceHint(); updateEnginePricePreview()" style="box-sizing:border-box;width:100%;height:44px;padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+                      <option value="" selected disabled>Đang kiểm tra trạng thái engine...</option>
+                      <option value="moneyprinterturbo" data-label="MoneyPrinterTurbo" disabled>MoneyPrinterTurbo · Đang kiểm tra</option>
+                      <option value="agnes" data-label="Agnes" disabled>Agnes · Đang kiểm tra</option>
+                      <option value="shortdeck" data-label="ShortDeck" disabled>ShortDeck · Đang kiểm tra</option>
+                      <option value="narratoai" data-label="NarratoAI · biên tập video có sẵn" disabled>NarratoAI · biên tập video có sẵn · Đang kiểm tra</option>
+                      <option value="replicate" data-label="Replicate" disabled>Replicate · Đang kiểm tra</option>
+                      <option value="fal" data-label="fal.ai" disabled>fal.ai · Đang kiểm tra</option>
+                      <option value="huggingface" data-label="Hugging Face" disabled>Hugging Face · Đang kiểm tra</option>
+                      <option value="runway" data-label="Runway" disabled>Runway · Đang kiểm tra</option>
+                      <option value="luma" data-label="Luma AI" disabled>Luma AI · Đang kiểm tra</option>
                     </select>
+                    <span id="engine-price-preview" aria-live="polite" style="font-size:.72rem;color:var(--muted);line-height:1.5;">Đang tải bảng giá...</span>
                   </label>
                   <label style="display:grid;gap:5px;font-size:.78rem;color:var(--muted);">
                     Tỉ lệ khung hình
-                    <select id="video-engine-aspect" style="padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+                    <select id="video-engine-aspect" style="box-sizing:border-box;width:100%;height:44px;padding:9px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
                       <option value="9:16">Dọc · 9:16</option>
-                      <option value="16:9">Ngang · 16:9</option>
+                      <option value="4:5">Dọc · 4:5 (Instagram Feed)</option>
+                      <option value="3:4">Dọc · 3:4 (chân dung)</option>
+                      <option value="2:3">Dọc · 2:3 (Pinterest / poster)</option>
                       <option value="1:1">Vuông · 1:1</option>
+                      <option value="4:3">Ngang · 4:3 (cổ điển)</option>
+                      <option value="3:2">Ngang · 3:2</option>
+                      <option value="16:9">Ngang · 16:9 (YouTube)</option>
+                      <option value="2.39:1">Siêu rộng · 2.39:1 (điện ảnh)</option>
                     </select>
                   </label>
                 </div>
                 <label for="video-engine-prompt" style="display:block;margin:10px 0 5px;font-size:.78rem;color:var(--muted);">Mô tả video hoặc nội dung lời bình</label>
                 <textarea id="video-engine-prompt" rows="3" maxlength="5000" placeholder="Mô tả cảnh phim, phong cách, nội dung hoặc lời bình cần tạo" style="width:100%;resize:vertical;padding:10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);"></textarea>
+                <div id="engine-image-url-row" hidden style="margin-top:10px;">
+                  <label for="video-engine-image-url" style="display:block;margin:0 0 5px;font-size:.78rem;color:var(--muted);">Ảnh tham chiếu công khai (tùy chọn)</label>
+                  <input id="video-engine-image-url" type="url" inputmode="url" maxlength="2048" placeholder="https://.../image.jpg" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:#111124;color:var(--text);">
+                </div>
                 <p id="engine-source-hint" hidden style="margin:8px 0;color:var(--muted);font-size:.78rem;"></p>
                 <label style="display:flex;align-items:flex-start;gap:8px;margin:10px 0;color:var(--muted);font-size:.76rem;">
                   <input id="engine-external-consent" type="checkbox" style="margin-top:2px;">
                   <span>Tôi đồng ý gửi nội dung tới dịch vụ AI bên ngoài. Nhà cung cấp có thể tính phí; CINAI không trừ Credits cho tác vụ này.</span>
                 </label>
-                <button id="engine-job-button" onclick="startEngineVideo()" class="btn btn-ghost" style="padding:9px 14px;">Tạo video bằng engine đã chọn</button>
+                <button id="engine-job-button" onclick="startEngineVideo()" class="btn btn-ghost" style="padding:9px 14px;" disabled>Tạo video bằng engine đã chọn</button>
                 <p id="engine-job-status" role="status" aria-live="polite" style="margin:10px 0 0;color:var(--muted);font-size:.78rem;"></p>
                 <p id="engine-config-status" style="margin:6px 0 0;color:var(--muted);font-size:.74rem;"></p>
               </div>
-              <video id="cinai-rendered-video" controls style="display:none;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;"></video>
-              <div id="video-preview-placeholder" style="padding:24px;text-align:center;color:var(--muted);">Chưa có video render. Mỗi cảnh cần có ảnh và giọng đọc trước khi render.</div>
-              <!-- Demo player kept hidden until a real render is available. -->
-              <div id="video-player-mock" hidden style="aspect-ratio: 16/9; background: #000; border-radius: 12px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 40px rgba(0,0,0,0.6);">
-                <div style="position: absolute; inset: 0; background: linear-gradient(135deg, #090919, #1a1636); opacity: 0.85;"></div>
+          <div style="margin-top:20px;padding:16px;border:1px solid var(--border);border-radius:12px;">
+            <h2 style="margin:0 0 12px;font-size:.95rem;">Kết quả tạo video</h2>
+            <video id="engine-rendered-video" controls hidden style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;"></video>
+            <div id="engine-video-placeholder" class="empty-state">Video do engine tạo sẽ xuất hiện ở đây.</div>
+            <a id="engine-video-download-link" class="btn btn-primary" hidden style="margin-top:12px;padding:10px;">Tải video engine</a>
+          </div>
+        </div></div>
+      </section>
 
-                <!-- Dynamic scene visual simulation -->
-                <div style="position: relative; z-index: 2; text-align: center; padding: 20px;">
-                  <div style="font-size: 4rem; margin-bottom: 10px; animation: float 6s ease-in-out infinite;">🎬</div>
-                  <div style="font-size: 1.25rem; font-weight: 800; color: #fff;">Mắt Bão 2088 — Tập 1</div>
-                  <div style="font-size: 0.85rem; color: #c4b5fd; margin-top: 4px;">Đang phát Scene 02/04: Phát hiện con chip</div>
-
-                  <!-- Simulated Subtitle -->
-                  <div style="margin-top: 36px; background: rgba(0,0,0,0.75); padding: 8px 18px; border-radius: 8px; display: inline-block; font-size: 0.95rem; color: #fef08a; border: 1px solid rgba(255,255,255,0.1);">
-                    Kha: "Khoan đã... Đây không phải linh kiện thông thường. Chip ký ức này có khắc dấu ấn của mẹ!"
-                  </div>
-                </div>
-
-                <!-- Player Controls Overlay -->
-                <div style="position: absolute; bottom: 0; left: 0; right: 0; z-index: 3; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); padding: 16px 20px;">
-                  <div style="height: 4px; background: rgba(255,255,255,0.2); border-radius: 99px; margin-bottom: 12px; cursor: pointer; overflow: hidden;">
-                    <div style="width: 45%; height: 100%; background: linear-gradient(90deg, #5b52f0, #ec4899); border-radius: 99px;"></div>
-                  </div>
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div style="display: flex; align-items: center; gap: 14px;">
-                      <button disabled title="Chỉ là trình phát minh họa." style="background: none; border: none; color: #fff; font-size: 1.1rem;">▶ / ⏸</button>
-                      <span style="font-size: 0.78rem; color: #cbd5e1; font-family: monospace;">00:28 / 01:03</span>
-                      <span style="font-size: 0.75rem; color: #4ade80;">Scene 2</span>
-                    </div>
-                    <div style="display: flex; gap: 10px;">
-                      <button disabled title="Chỉ là trình phát minh họa." style="background: none; border: none; color: #fef08a; font-size: 0.8rem;">[CC] Phụ đề VI</button>
-                      <button disabled title="Chưa hỗ trợ chọn tỉ lệ khung hình." style="background: none; border: none; color: #cbd5e1; font-size: 0.8rem;">📱 9:16 TikTok</button>
-                    </div>
-                  </div>
-                </div>
+      <!-- SCREEN 9: VIDEO EDITOR AND EXPORT -->
+      <section id="view-video-editor" class="screen-view">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;">
+          <div>
+            <div class="glass" style="padding:20px;border-radius:16px;margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+                <div><h1 style="margin:0;font-size:1.4rem;">Dựng &amp; xuất phim</h1><p style="margin:6px 0 0;color:var(--muted);font-size:.85rem;">Ghép hình ảnh, giọng đọc và âm thanh đã duyệt ở các bước trước thành video hoàn chỉnh.</p></div>
+                <span id="video-render-status" class="status-badge badge-draft">Chưa render</span>
               </div>
+              <video id="project-rendered-video" controls hidden style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;"></video>
+              <div id="project-video-preview-placeholder" class="empty-state">Chưa có video hoàn chỉnh. Hoàn tất và duyệt tư liệu ở các cảnh trước khi dựng phim.</div>
             </div>
-
-            <!-- Timeline Tracks (FFmpeg visualization) -->
-            <div class="glass" hidden style="padding: 20px; border-radius: 16px;">
-              <div style="font-size: 0.8rem; font-weight: 700; color: var(--gold); margin-bottom: 12px; text-transform: uppercase;">Tracks Đa Phương Tiện (FFmpeg Layering)</div>
-              <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.78rem;">
-                <div style="display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center;">
-                  <span style="color: var(--muted); font-weight: 600;">Track 1: Images</span>
-                  <div style="display: flex; gap: 4px; height: 26px;">
-                    <div style="flex: 18; background: #312e81; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #c4b5fd;">SC1 (18s)</div>
-                    <div style="flex: 15; background: #581c87; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #e9d5ff;">SC2 (15s)</div>
-                    <div style="flex: 14; background: #155e75; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #cffafe;">SC3 (14s)</div>
-                    <div style="flex: 16; background: #7f1d1d; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #fecaca;">SC4 (16s)</div>
-                  </div>
-                </div>
-                <div style="display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center;">
-                  <span style="color: var(--muted); font-weight: 600;">Track 2: Voice TTS</span>
-                  <div style="display: flex; gap: 4px; height: 26px;">
-                    <div style="flex: 18; background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.4); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #4ade80;">NamMinh (16s)</div>
-                    <div style="flex: 15; background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.4); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #4ade80;">NamMinh (14s)</div>
-                    <div style="flex: 14; background: rgba(34,211,238,0.2); border: 1px solid rgba(34,211,238,0.4); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #22d3ee;">HoaiMy (13s)</div>
-                    <div style="flex: 16; background: rgba(34,197,94,0.2); border: 1px solid rgba(34,197,94,0.4); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #4ade80;">NamMinh (15s)</div>
-                  </div>
-                </div>
-                <div style="display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center;">
-                  <span style="color: var(--muted); font-weight: 600;">Track 3: Subtitles</span>
-                  <div style="background: rgba(234,179,8,0.15); border: 1px solid rgba(234,179,8,0.3); border-radius: 4px; height: 22px; display: flex; align-items: center; padding-left: 10px; color: #facc15;">
-                    Auto-generated Vietnamese Subtitles (.SRT sync 100%)
-                  </div>
-                </div>
-              </div>
+            <div class="glass" style="padding:20px;border-radius:16px;">
+              <h2 style="margin:0 0 12px;font-size:1rem;">Lịch sử bản dựng của tập này</h2>
+              <div id="video-render-history" style="display:grid;gap:8px;" aria-live="polite">Đang tải lịch sử bản dựng…</div>
             </div>
           </div>
-
-          <!-- Right: Export & Render Panel -->
-          <div class="glass" style="padding: 24px; border-radius: 20px; height: fit-content;">
-            <h3 style="font-size: 1.15rem; font-weight: 800; color: #f0f0ff; margin-bottom: 16px;">Xuất Bản Video</h3>
-
-            <div style="margin-bottom: 16px;">
-              <label style="display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 6px;">ĐỘ PHÂN GIẢI (RESOLUTION)</label>
-              <select disabled style="width: 100%; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 10px; padding: 10px; color: #f0f0ff; font-size: 0.85rem; outline: none;">
-                <option>720p HD (định dạng hiện được hỗ trợ)</option>
+          <aside class="glass" style="padding:20px;border-radius:16px;height:fit-content;">
+            <h2 style="margin:0 0 8px;font-size:1.1rem;">Thiết lập bản dựng</h2>
+            <p style="margin:0 0 16px;color:var(--muted);font-size:.8rem;">Chọn định dạng, sau đó dựng video từ các cảnh đã duyệt.</p>
+            <div style="margin-bottom:14px;"><label for="video-export-resolution" style="display:block;font-size:.78rem;color:var(--muted);margin-bottom:6px;">Độ phân giải</label>
+              <select id="video-export-resolution" aria-label="Độ phân giải video xuất" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:10px;padding:10px;color:#f0f0ff;font-size:.85rem;">
+                <option value="480p">480p · Nhẹ</option><option value="720p" selected>720p HD</option><option value="1080p">1080p Full HD</option>
               </select>
             </div>
-
-            <div style="margin-bottom: 20px;">
-              <label style="display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 6px;">TỈ LỆ KHUNG HÌNH (ASPECT RATIO)</label>
-              <select disabled style="width: 100%; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 10px; padding: 10px; color: #f0f0ff; font-size: 0.85rem; outline: none;">
-                <option>16:9 Ngang</option>
+            <div style="margin-bottom:14px;"><label for="video-export-aspect" style="display:block;font-size:.78rem;color:var(--muted);margin-bottom:6px;">Tỉ lệ khung hình</label>
+              <select id="video-export-aspect" aria-label="Tỉ lệ khung hình video xuất" style="width:100%;background:rgba(255,255,255,0.06);border:1px solid var(--border);border-radius:10px;padding:10px;color:#f0f0ff;font-size:.85rem;">
+                <option value="16:9" selected>16:9 · Ngang</option><option value="9:16">9:16 · Dọc</option><option value="1:1">1:1 · Vuông</option><option value="4:5">4:5 · Instagram Feed</option><option value="3:4">3:4 · Chân dung</option><option value="2:3">2:3 · Poster</option><option value="4:3">4:3 · Cổ điển</option><option value="3:2">3:2 · Ảnh ngang</option><option value="2.39:1">2.39:1 · Điện ảnh</option>
               </select>
             </div>
-
-            <div style="background: rgba(250,204,21,0.08); border: 1px solid rgba(250,204,21,0.25); border-radius: 12px; padding: 14px; margin-bottom: 20px;">
-              <div style="font-size: 0.75rem; font-weight: 700; color: #4ade80;">TIẾN ĐỘ RENDER FFMPEG</div>
-              <div style="font-size: 0.85rem; color: #f1f5f9; margin-top: 2px;">Trạng thái: <strong style="color: #facc15;">Chưa render</strong></div>
-              <div style="font-size: 0.72rem; color: var(--muted); margin-top: 4px;">Cần ảnh và audio đã duyệt cho mọi cảnh; cần cài FFmpeg.</div>
+            <button onclick="renderProjectVideo()" class="btn btn-primary" style="width:100%;padding:10px;margin-bottom:14px;">Dựng video từ ảnh và âm thanh</button>
+            <div style="background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.25);border-radius:12px;padding:14px;margin-bottom:14px;" aria-live="polite">
+              <div style="font-size:.75rem;font-weight:700;color:#4ade80;">Tiến độ render FFmpeg</div>
+              <div style="font-size:.85rem;color:#f1f5f9;margin-top:2px;">Trạng thái: <strong id="video-render-progress-status" style="color:#facc15;">Chưa render</strong></div>
+              <div id="video-render-progress-detail" style="font-size:.72rem;color:var(--muted);margin-top:4px;">Chọn độ phân giải và tỉ lệ, sau đó dựng video.</div>
             </div>
-
-            <a id="video-download-link" class="btn btn-primary" style="display:none;width:100%;padding:12px;font-size:.88rem;margin-bottom:10px;">
-              ⬇️ Tải Video MP4 (720p)
-            </a>
-            <a id="subtitle-download-link" class="btn btn-ghost" style="display:inline-flex;justify-content:center;width:100%;padding:10px;font-size:.85rem;text-decoration:none;" download>⬇️ Tải phụ đề SRT</a>
+            <a id="project-video-download-link" class="btn btn-primary" hidden style="display:block;width:100%;padding:12px;font-size:.88rem;margin-bottom:10px;">Tải video MP4</a>
+            <a id="subtitle-download-link" class="btn btn-ghost" aria-disabled="true" style="display:flex;justify-content:center;width:100%;padding:10px;font-size:.85rem;text-decoration:none;" download>Tải phụ đề SRT</a>
               <form id="social-publish-form" hidden style="margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025);">
                 <h4 style="font-size:.92rem;margin-bottom:8px;">Đăng video lên mạng xã hội</h4>
                 <label for="social-publish-platform" style="display:block;font-size:.75rem;color:var(--muted);margin:8px 0 4px;">Tài khoản đích</label>
@@ -4816,7 +4827,7 @@ async function publishRenderedVideo(event) {
                 <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;">Đăng video</button>
                 <p id="social-publish-status" role="status" aria-live="polite" style="margin-top:9px;color:var(--muted);font-size:.74rem;"></p>
               </form>
-            </div>
+          </aside>
         </div>
       </section>
 
@@ -4883,6 +4894,7 @@ function switchTab(tabId, sourceButton = null) {
     projects: 'nav-btn-projects',
     dashboard: 'nav-btn-dashboard',
     gallery: 'nav-btn-gallery',
+    'video-editor': 'nav-btn-video-editor',
     'project-detail': 'nav-btn-projects'
   }[tabId];
   const activeBtn = (sourceButton && sourceButton.classList.contains('nav-tab-btn') && sourceButton)
@@ -4942,10 +4954,11 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get('auth') === 'login') showAuthDialog();
-  updateAIProviderStatus();
-  initializeWorkspace()
-    .catch(() => showAuthDialog());
+  if (urlParams.get('auth') === 'login') {
+    redirectToLogin();
+    return;
+  }
+  initializeWorkspace();
   let tab = urlParams.get('tab');
   if (!tab && window.location.hash) {
     tab = window.location.hash.replace('#', '').replace('tab-', '');
@@ -4991,11 +5004,12 @@ window.addEventListener('DOMContentLoaded', () => {
           <div id="ws-dynamic-inputs-container">
             <!-- Dynamic fields generated based on tool.inputs -->
           </div>
+          <div id="ws-tool-pricing-controls" style="margin-top:12px;"></div>
 
           <!-- Action bar -->
           <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div style="font-size: 0.8rem; color: #94a3b8;">
-              Số dư ví: <strong id="ws-user-credits" style="color: #fbbf24;">100</strong> Credits
+              Số dư ví: <strong id="ws-user-credits" style="color: #fbbf24;">100</strong> xu
             </div>
             <button type="submit" id="ws-btn-execute" class="btn btn-primary" style="padding: 10px 22px; font-size: 0.88rem; font-weight: 500; display: flex; align-items: center; gap: 8px;">
               <span>Bắt đầu thực thi</span>
@@ -5329,9 +5343,40 @@ let lastExecutionResult = null;
 
 // Initialize Gallery when loaded
 document.addEventListener('DOMContentLoaded', () => {
-  renderGalleryCards(RAW_TOOLS_DATA);
+  loadStudioPricingCatalog().catch(error => {
+    console.error('CINAI pricing catalog could not be loaded.', error);
+  });
   fetchUserCredits();
 });
+
+async function loadStudioPricingCatalog() {
+  if (_studioPricingCatalog) return _studioPricingCatalog;
+  if (!_studioPricingPromise) {
+    _studioPricingPromise = apiGet('/pricing/catalog').then(catalog => {
+      _studioPricingCatalog = catalog;
+      const pricesByToolId = new Map(
+        (catalog.tools || []).map(tool => [tool.id, tool])
+      );
+      RAW_TOOLS_DATA.forEach(tool => {
+        const pricedTool = pricesByToolId.get(tool.id);
+        if (pricedTool) {
+          tool.pricing = pricedTool.pricing;
+          tool.display_rate = pricedTool.display_rate;
+          tool.display_cost = pricedTool.display_cost;
+        }
+      });
+      renderGalleryCards(RAW_TOOLS_DATA);
+      applyVideoEnginePricing(catalog.video_engines || []);
+      return catalog;
+    }).catch(error => {
+      _studioPricingPromise = null;
+      const status = document.getElementById('engine-price-preview');
+      if (status) status.textContent = `Không tải được bảng giá: ${error.message}`;
+      throw error;
+    });
+  }
+  return _studioPricingPromise;
+}
 
 // Fetch current credit balance
 async function fetchUserCredits() {
@@ -5358,6 +5403,66 @@ function updateCreditDisplay(bal) {
   if (projectBalance) projectBalance.textContent = bal;
 }
 
+function formatXu(amount) {
+  return `${Number(amount || 0).toLocaleString('vi-VN')} xu`;
+}
+
+function applyVideoEnginePricing(engines) {
+  const select = document.getElementById('video-engine-select');
+  if (!select) return;
+  const priceById = new Map(engines.map(engine => [engine.id, engine]));
+  Array.from(select.options).forEach(option => {
+    const engine = priceById.get(option.value);
+    if (engine) {
+      option.dataset.rateDisplay = engine.rate_display;
+    }
+  });
+  refreshEngineAvailability();
+  updateEnginePricePreview();
+}
+
+async function updateEnginePricePreview() {
+  const preview = document.getElementById('engine-price-preview');
+  const engineId = document.getElementById('video-engine-select')?.value;
+  if (!preview || !engineId) return;
+  if (!_engineCapabilitiesById.get(engineId)?.configured) {
+    preview.textContent = 'Engine chưa được cấu hình hoặc chưa kiểm tra được trạng thái.';
+    return;
+  }
+
+  const requestId = ++_engineQuoteSequence;
+  try {
+    const catalog = await loadStudioPricingCatalog();
+    const engine = (catalog.video_engines || []).find(item => item.id === engineId);
+    if (!engine) throw new Error('Không tìm thấy bảng giá cho engine đã chọn.');
+    if (!currentProjectId) {
+      preview.textContent = `${engine.rate_display}. Đăng nhập và chọn dự án để xem tổng phí trước khi chạy.`;
+      return;
+    }
+    if (engineId === 'narratoai' && !_readyRenderId) {
+      preview.textContent = `${engine.rate_display} + phí dự án. Cần render video nguồn để báo tổng phí.`;
+      return;
+    }
+    preview.textContent = 'Đang tính chi phí...';
+    const quote = await apiPost(
+      `/media/projects/${currentProjectId}/engine-jobs/quote`,
+      {
+        engine_id: engineId,
+        ...(engineId === 'narratoai' ? { source_render_id: _readyRenderId } : {})
+      }
+    );
+    if (requestId !== _engineQuoteSequence) return;
+    const item = quote.quote;
+    const vnd = Number(item.vnd_estimate || 0).toLocaleString('vi-VN');
+    preview.textContent = `${item.rate_display} · Tổng dự kiến: ${formatXu(item.total_xu)} (~${vnd} ₫) cho ${item.duration_seconds} giây. Hoàn xu nếu tác vụ lỗi.`;
+    updateCreditDisplay(quote.remaining_credits);
+  } catch (error) {
+    if (requestId === _engineQuoteSequence) {
+      preview.textContent = `Không thể báo giá: ${error.message}`;
+    }
+  }
+}
+
 // Render Tool Cards Grid
 function renderGalleryCards(tools) {
   const container = document.getElementById('tools-cards-container');
@@ -5382,7 +5487,7 @@ function renderGalleryCards(tools) {
     const badgeClass = t.badge === 'FREE' ? 'badge-free' :
                        t.badge === 'LOCAL' ? 'badge-local' :
                        t.badge === 'PRO' ? 'badge-pro' : 'badge-freetier';
-    const costText = t.cost === 0 ? '0 Credits (Free)' : `${t.cost} 🔥`;
+    const costText = t.display_rate || (t.cost === 0 ? 'Miễn phí · 0 xu' : `${t.cost} xu/lượt`);
     const loadAttr = idx < 8 ? 'eager' : 'lazy';
     const safeId = escapeHtml(t.id);
     const safeName = escapeHtml(t.name);
@@ -5402,7 +5507,7 @@ function renderGalleryCards(tools) {
         <div class="tool-card-desc">${t.desc}</div>
         <div class="tool-card-footer">
           <div class="tool-card-cost">
-            <span>${t.cost === 0 ? 'Miễn phí' : `${t.cost} Credit`}</span>
+            <span>${escapeHtml(costText)}</span>
           </div>
           <button class="btn-use-tool" onclick="event.stopPropagation(); openToolWorkspace('${t.id}')">
             Dùng ngay
@@ -5482,10 +5587,17 @@ function resetGalleryFilters() {
 /* ══════════════════════════════════════════════════════════
    DEDICATED TOOL WORKSPACE CONTROLLER
    ══════════════════════════════════════════════════════════ */
-function openToolWorkspace(toolId) {
+async function openToolWorkspace(toolId) {
+  try {
+    await loadStudioPricingCatalog();
+  } catch (error) {
+    showToast(`Không thể mở công cụ vì chưa tải được bảng giá: ${error.message}`, true);
+    return;
+  }
   const tool = RAW_TOOLS_DATA.find(t => t.id === toolId);
   if (!tool) return;
   currentActiveTool = tool;
+  _activeToolQuote = null;
 
   document.getElementById('ws-tool-icon').textContent = tool.icon;
   document.getElementById('ws-tool-name').textContent = tool.name;
@@ -5500,6 +5612,7 @@ function openToolWorkspace(toolId) {
 
   // Render specialized input fields
   renderDynamicInputs(tool.inputs || []);
+  renderToolPricingControls(tool);
 
   // Reset pipeline & results view
   const pipeline = document.getElementById('ws-progress-pipeline');
@@ -5515,6 +5628,8 @@ function openToolWorkspace(toolId) {
 }
 
 function closeToolWorkspace() {
+  _toolQuoteSequence += 1;
+  _activeToolQuote = null;
   document.getElementById('modal-tool-workspace').classList.remove('active');
   currentActiveTool = null;
 }
@@ -5566,6 +5681,181 @@ function renderDynamicInputs(inputsList) {
       `;
     }
   }).join('');
+}
+
+function selectedToolPricingModel(tool) {
+  const models = tool?.pricing?.models || [];
+  const selectedId = document.getElementById('ws-pricing-model')?.value
+    || tool?.pricing?.default_model_id;
+  return models.find(model => model.id === selectedId) || models[0] || null;
+}
+
+function renderToolPricingControls(tool) {
+  const container = document.getElementById('ws-tool-pricing-controls');
+  const pricing = tool?.pricing;
+  if (!container) return;
+  if (!pricing?.models?.length) {
+    container.innerHTML = '<p role="alert" style="color:#d98e84;font-size:.78rem;">Chưa có bảng giá cho công cụ này.</p>';
+    return;
+  }
+
+  container.innerHTML = `
+    <div style="padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:rgba(255,255,255,.025);">
+      <label for="ws-pricing-model" class="tool-input-label">Mô hình và mức phí</label>
+      <select id="ws-pricing-model" class="tool-field-select">
+        ${pricing.models.map(model => `
+          <option value="${escapeHtml(model.id)}" ${model.id === pricing.default_model_id ? 'selected' : ''}>
+            ${escapeHtml(model.name)} · ${escapeHtml(model.rate_display)}
+          </option>
+        `).join('')}
+      </select>
+      <div id="ws-pricing-units-control" style="margin-top:10px;"></div>
+      <p id="ws-pricing-estimate" role="status" aria-live="polite" style="margin:10px 0 0;color:#e4c995;font-size:.78rem;line-height:1.5;"></p>
+    </div>
+  `;
+  document.getElementById('ws-pricing-model')?.addEventListener('change', () => {
+    renderToolPricingUnits(tool);
+    updateToolPricingPreview(tool);
+  });
+  renderToolPricingUnits(tool);
+  updateToolPricingPreview(tool);
+}
+
+function renderToolPricingUnits(tool) {
+  const container = document.getElementById('ws-pricing-units-control');
+  const model = selectedToolPricingModel(tool);
+  const pricing = tool?.pricing;
+  if (!container || !model || !pricing) return;
+
+  if (model.billing_mode === 'per_second') {
+    const options = pricing.duration_options?.length
+      ? pricing.duration_options
+      : [5, 10, 15, 30, 60];
+    const selected = pricing.default_duration || options[0];
+    container.innerHTML = `
+      <label for="ws-pricing-duration" class="tool-input-label">Thời lượng tính phí</label>
+      <select id="ws-pricing-duration" class="tool-field-select">
+        ${options.map(seconds => `<option value="${seconds}" ${seconds === selected ? 'selected' : ''}>${seconds} giây</option>`).join('')}
+      </select>
+    `;
+    document.getElementById('ws-pricing-duration')?.addEventListener('change', () => updateToolPricingPreview(tool));
+  } else if (model.billing_mode === 'per_image') {
+    const options = pricing.quantity_options?.length
+      ? pricing.quantity_options
+      : [1, 2, 4];
+    const selected = pricing.default_quantity || options[0];
+    container.innerHTML = `
+      <label for="ws-pricing-quantity" class="tool-input-label">Số lượng ảnh</label>
+      <select id="ws-pricing-quantity" class="tool-field-select">
+        ${options.map(quantity => `<option value="${quantity}" ${quantity === selected ? 'selected' : ''}>${quantity} ảnh</option>`).join('')}
+      </select>
+    `;
+    document.getElementById('ws-pricing-quantity')?.addEventListener('change', () => updateToolPricingPreview(tool));
+  } else {
+    container.innerHTML = '';
+  }
+}
+
+function getToolPricingSelection(tool) {
+  const model = selectedToolPricingModel(tool);
+  if (!model) return null;
+
+  const durationSeconds = model.billing_mode === 'per_second'
+    ? Number(document.getElementById('ws-pricing-duration')?.value || tool.pricing.default_duration || 5)
+    : null;
+  const quantity = model.billing_mode === 'per_image'
+    ? Number(document.getElementById('ws-pricing-quantity')?.value || tool.pricing.default_quantity || 1)
+    : null;
+  const unitCount = durationSeconds ?? quantity ?? 1;
+  const baseFee = Number(model.base_fee || 0);
+  const unitPrice = Number(model.unit_price || 0);
+  const total = model.billing_mode === 'free' ? 0 : baseFee + unitPrice * unitCount;
+  const unitLabel = model.billing_mode === 'per_second'
+    ? 'giây'
+    : model.billing_mode === 'per_image'
+      ? 'ảnh'
+      : 'lượt';
+  const baseLabel = model.base_label || 'khởi tạo';
+  const formula = model.billing_mode === 'free'
+    ? 'Miễn phí · 0 xu'
+    : model.billing_mode === 'per_second'
+      ? `${unitPrice} xu/giây × ${unitCount} giây${baseFee ? ` + ${baseFee} xu (${baseLabel})` : ''}`
+      : model.billing_mode === 'per_image'
+        ? `${unitPrice} xu/ảnh × ${unitCount} ảnh${baseFee ? ` + ${baseFee} xu (${baseLabel})` : ''}`
+        : `${total} xu/lượt`;
+
+  return {
+    model_id: model.id,
+    duration_seconds: durationSeconds,
+    quantity,
+    quote: {
+      model_name: model.name,
+      billing_mode: model.billing_mode,
+      unit_price: unitPrice,
+      base_fee: baseFee,
+      units: unitCount,
+      unit_label: unitLabel,
+      total_xu: total,
+      vnd_estimate: total * Number(tool.pricing.vnd_per_xu || 0),
+      formula_text: formula
+    }
+  };
+}
+
+function toolPricingSelectionKey(selection) {
+  return JSON.stringify({
+    model_id: selection.model_id,
+    duration_seconds: selection.duration_seconds,
+    quantity: selection.quantity
+  });
+}
+
+async function updateToolPricingPreview(tool) {
+  const selection = getToolPricingSelection(tool);
+  if (!selection) return;
+  const estimate = document.getElementById('ws-pricing-estimate');
+  const cost = document.getElementById('ws-tool-cost');
+  const button = document.getElementById('ws-btn-execute');
+  const sequence = ++_toolQuoteSequence;
+  const selectionKey = toolPricingSelectionKey(selection);
+  _activeToolQuote = null;
+  if (estimate) estimate.textContent = 'Đang xác minh báo giá với máy chủ…';
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Đang xác minh giá…';
+  }
+
+  try {
+    const response = await apiPost(`/tools/${encodeURIComponent(tool.id)}/quote`, {
+      model_id: selection.model_id,
+      ...(selection.duration_seconds ? { duration_seconds: selection.duration_seconds } : {}),
+      ...(selection.quantity ? { quantity: selection.quantity } : {})
+    });
+    if (sequence !== _toolQuoteSequence || currentActiveTool?.id !== tool.id) return;
+
+    const quote = response.quote;
+    const totalText = quote.total_xu ? formatXu(quote.total_xu) : 'Miễn phí · 0 xu';
+    const vnd = Number(quote.vnd_estimate || 0).toLocaleString('vi-VN');
+    _activeToolQuote = { selectionKey, quote };
+    if (estimate) {
+      estimate.textContent = quote.total_xu
+        ? `Báo giá máy chủ: ${quote.formula_text} = ${totalText} (~${vnd} ₫). Tác vụ lỗi sẽ được hoàn xu.`
+        : 'Báo giá máy chủ: Miễn phí · 0 xu.';
+    }
+    if (cost) cost.textContent = totalText;
+    if (response.remaining_credits !== undefined) updateCreditDisplay(response.remaining_credits);
+    if (button) {
+      button.disabled = false;
+      button.textContent = `Bắt đầu thực thi · ${totalText}`;
+    }
+  } catch (error) {
+    if (sequence !== _toolQuoteSequence) return;
+    if (estimate) estimate.textContent = `Không thể xác minh báo giá: ${error.message}`;
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Thử lại báo giá';
+    }
+  }
 }
 
 // Fill sample values
@@ -5624,9 +5914,16 @@ async function handleExecuteTool(e) {
   e.preventDefault();
   if (!currentActiveTool) return;
 
-  const cost = currentActiveTool.cost || 0;
+  const pricingSelection = getToolPricingSelection(currentActiveTool);
+  if (!pricingSelection || !_activeToolQuote
+      || _activeToolQuote.selectionKey !== toolPricingSelectionKey(pricingSelection)) {
+    if (pricingSelection) await updateToolPricingPreview(currentActiveTool);
+    else showToast('Không tìm thấy mức phí cho công cụ này.', true);
+    return;
+  }
+  const cost = _activeToolQuote.quote.total_xu;
   if (userCreditsBalance < cost) {
-    alert(`Số dư Credits không đủ (${userCreditsBalance} < ${cost}). Vui lòng nhận 50 Credits miễn phí hàng ngày hoặc nạp thêm!`);
+    alert(`Số dư xu không đủ: cần ${cost.toLocaleString('vi-VN')} xu, hiện có ${userCreditsBalance.toLocaleString('vi-VN')} xu.`);
     openTopupModal();
     return;
   }
@@ -5662,6 +5959,9 @@ async function handleExecuteTool(e) {
   const btnExec = document.getElementById('ws-btn-execute');
   btnExec.disabled = true;
   btnExec.innerHTML = `<div class="step-spinner" style="width:14px;height:14px;"></div> Đang xử lý...`;
+  document.querySelectorAll('#ws-tool-pricing-controls select').forEach(control => {
+    control.disabled = true;
+  });
 
   // Animate progress steps
   let pct = 25;
@@ -5691,14 +5991,22 @@ async function handleExecuteTool(e) {
     const res = await fetch(`${API_BASE}/tools/${encodeURIComponent(currentActiveTool.id)}/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ inputs: inputs, project_id: currentProjectId || 1 })
+      body: JSON.stringify({
+        inputs,
+        project_id: currentProjectId || 1,
+        model_id: pricingSelection.model_id,
+        ...(pricingSelection.duration_seconds ? { duration_seconds: pricingSelection.duration_seconds } : {}),
+        ...(pricingSelection.quantity ? { quantity: pricingSelection.quantity } : {})
+      })
     });
 
     clearInterval(timer);
     const jsonRes = await res.json().catch(() => null);
     if (!res.ok) {
       const detail = jsonRes?.detail || `Máy chủ từ chối yêu cầu (HTTP ${res.status}).`;
-      throw new Error(detail);
+      const error = new Error(detail);
+      error.status = res.status;
+      throw error;
     }
     if (!jsonRes?.execution?.data) {
       throw new Error('Máy chủ trả về kết quả không hợp lệ.');
@@ -5712,6 +6020,10 @@ async function handleExecuteTool(e) {
 
     lastExecutionResult = data;
     renderExecutionResult(data);
+    const resultTime = document.getElementById('ws-result-time');
+    if (resultTime && jsonRes.quote) {
+      resultTime.textContent = `${jsonRes.quote.formula_text} · đã trừ ${formatXu(jsonRes.credits_deducted)}`;
+    }
 
   } catch (err) {
     clearInterval(timer);
@@ -5724,6 +6036,10 @@ async function handleExecuteTool(e) {
       : err instanceof Error
         ? err.message
         : 'Không thể thực thi công cụ. Hãy thử lại sau.';
+    if (err?.status === 402) {
+      await fetchUserCredits();
+      openTopupModal();
+    }
     resultView.innerHTML = `
       <div class="tool-execution-error" role="alert">
         <strong>Không thể thực thi công cụ</strong>
@@ -5732,7 +6048,10 @@ async function handleExecuteTool(e) {
     `;
   } finally {
     btnExec.disabled = false;
-    btnExec.textContent = 'Bắt đầu thực thi';
+    document.querySelectorAll('#ws-tool-pricing-controls select').forEach(control => {
+      control.disabled = false;
+    });
+    if (currentActiveTool) updateToolPricingPreview(currentActiveTool);
     setTimeout(() => {
       pipeline.classList.remove('active');
     }, 1200);
@@ -5956,7 +6275,10 @@ async function createTopupOrder(packageCode) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      if (response.status === 401) showAuthDialog();
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
       throw new Error(data?.detail || 'Không thể tạo đơn nạp Credits.');
     }
 

@@ -499,30 +499,24 @@
 
     @keyframes float-card { 0%,100% { transform: translateY(0) rotate(var(--r,0deg)); } 50% { transform: translateY(-16px) rotate(var(--r,0deg)); } }
   </style>
-  <style>
-    html.cinai-studio-route, html.cinai-studio-route body { height: 100%; overflow: hidden; }
-    html.cinai-studio-route #cinai-landing-page { display: none; }
-    #cinai-studio-frame { display: none; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--ink); z-index: 9999; }
-    html.cinai-studio-route #cinai-studio-frame { display: block; }
-  </style>
   <script>
     function updateStudioRoute() {
-      const path = window.location.pathname.replace(/\/+$/, '');
-      const isStudioRoute = path === '/studio' || window.location.hash === '#studio';
-      document.documentElement.classList.toggle('cinai-studio-route', isStudioRoute);
-      if (isStudioRoute && window.location.protocol === 'file:') {
-        const appUrl = new URL('http://127.0.0.1:8000/');
+      if (window.location.hash !== '#studio') return;
+
+      if (window.location.protocol === 'file:') {
+        const appUrl = new URL('http://127.0.0.1:8000/studio');
         appUrl.search = window.location.search;
-        appUrl.hash = window.location.hash;
         window.location.replace(appUrl.href);
         return;
       }
-      const studioFrame = document.getElementById('cinai-studio-frame');
-      if (isStudioRoute && studioFrame) {
-        const studioUrl = new URL('studio.html', window.location.href);
-        studioUrl.search = window.location.search;
-        if (studioFrame.src !== studioUrl.href) studioFrame.src = studioUrl.href;
-      }
+
+      const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      const appOrigin = localHost && window.location.port !== '8000'
+        ? `${window.location.protocol}//${window.location.hostname}:8000`
+        : window.location.origin;
+      const studioUrl = new URL('/studio', appOrigin);
+      studioUrl.search = window.location.search;
+      window.location.replace(studioUrl.href);
     }
 
     updateStudioRoute();
@@ -546,8 +540,7 @@
       <a class="nav-link" href="#pricing">Bảng giá</a>
     </div>
     <div class="nav-cta">
-      <a href="/?auth=login#studio" class="btn btn-ghost" style="padding:10px 22px;border-radius:10px;font-size:.875rem;">Đăng nhập</a>
-      <a href="/#studio" class="btn btn-hero">Dùng thử CINAI</a>
+      <a href="/login.html?next=/studio" class="btn btn-ghost" style="padding:10px 22px;border-radius:10px;font-size:.875rem;">Đăng nhập</a>
     </div>
   </div>
 </nav>
@@ -560,7 +553,7 @@
       <h1 class="display reveal reveal-delay-1">Viết kịch bản<br/><span class="gt-main">dựng phim thử</span></h1>
       <p class="hero-description reveal reveal-delay-2">Phát triển ý tưởng, viết kịch bản và phân cảnh, rồi dựng video thử nghiệm đến 720p trong một không gian làm việc.</p>
       <div class="hero-actions reveal reveal-delay-3">
-        <a href="/#studio" class="btn btn-hero">Mở CINAI Studio</a>
+        <a href="/login.html?next=/studio" class="btn btn-hero">Mở CINAI Studio</a>
         <a href="#workflow" class="btn btn-ghost">Xem quy trình</a>
       </div>
       <div class="hero-meta reveal reveal-delay-4">
@@ -809,51 +802,14 @@
 <section class="section" id="pricing" style="background:rgba(255,255,255,.01);">
   <div class="container">
     <div class="section-intro reveal">
-      <div class="s-label">Bảng giá</div>
-      <h2 class="display-sm">Các gói sử dụng<br/><span class="gt-gold">CINAI Studio</span></h2>
-      <p>Bảng giá đang được hoàn thiện. Gói thử nghiệm hiện chưa thu phí; các gói trả phí chưa mở đăng ký.</p>
+      <div class="s-label">Nạp xu</div>
+      <h2 class="display-sm">Chọn gói xu<br/><span class="gt-gold">cho dự án của bạn</span></h2>
+      <p>Xu được dùng cho các tác vụ AI có tính phí. Mỗi công cụ hiển thị chi phí trước khi chạy.</p>
     </div>
-    <div class="pricing-grid">
-      <article class="price-card reveal">
-        <div class="price-badge" style="position:static;align-self:flex-start;">Bản thử nghiệm</div>
-        <h3 style="font-size:1.25rem;margin-bottom:8px;">Beta</h3>
-        <div class="price-val gt-main" style="font-size:2rem;">Miễn phí</div>
-        <p class="price-period">Trong giai đoạn thử nghiệm</p>
-        <div class="price-divider"></div>
-        <div class="price-features">
-          <div class="price-feature"><span class="pf-check on">✓</span>Tạo dự án, phát triển kịch bản và phân cảnh</div>
-          <div class="price-feature"><span class="pf-check on">✓</span>AI và media khi nhà cung cấp được cấu hình</div>
-          <div class="price-feature"><span class="pf-check on">✓</span>Dựng video thử nghiệm đến 720p</div>
-        </div>
-        <a href="/#studio" class="btn btn-hero" style="margin-top:22px;padding:13px 24px;">Dùng bản Beta</a>
-      </article>
-      <article class="price-card reveal reveal-delay-1">
-        <div class="price-badge" style="position:static;align-self:flex-start;">Dự kiến</div>
-        <h3 style="font-size:1.25rem;margin-bottom:8px;">Creator</h3>
-        <div class="price-val gt-main" style="font-size:2rem;">Sắp ra mắt</div>
-        <p class="price-period">Giá và quyền lợi sẽ được công bố</p>
-        <div class="price-divider"></div>
-        <div class="price-features">
-          <div class="price-feature"><span class="pf-check off">·</span>Gói trả phí chưa mở đăng ký</div>
-          <div class="price-feature"><span class="pf-check off">·</span>Giới hạn sử dụng chưa được công bố</div>
-          <div class="price-feature"><span class="pf-check off">·</span>Thanh toán chưa được tích hợp</div>
-        </div>
-        <p class="pricing-note">Thông tin gói sẽ cập nhật khi các tính năng và mức phí được xác định.</p>
-      </article>
-      <article class="price-card reveal reveal-delay-2">
-        <div class="price-badge" style="position:static;align-self:flex-start;">Dự kiến</div>
-        <h3 style="font-size:1.25rem;margin-bottom:8px;">Studio</h3>
-        <div class="price-val gt-main" style="font-size:2rem;">Sắp ra mắt</div>
-        <p class="price-period">Giá và quyền lợi sẽ được công bố</p>
-        <div class="price-divider"></div>
-        <div class="price-features">
-          <div class="price-feature"><span class="pf-check off">·</span>Gói trả phí chưa mở đăng ký</div>
-          <div class="price-feature"><span class="pf-check off">·</span>Quyền lợi dành cho nhóm chưa công bố</div>
-          <div class="price-feature"><span class="pf-check off">·</span>Thanh toán chưa được tích hợp</div>
-        </div>
-        <p class="pricing-note">Thông tin gói sẽ cập nhật khi các tính năng và mức phí được xác định.</p>
-      </article>
+    <div class="pricing-grid" id="credit-packages" aria-live="polite">
+      <p class="pricing-note">Đang tải các gói xu…</p>
     </div>
+    <p class="pricing-note" id="credit-packages-status"></p>
   </div>
 </section>
 
@@ -881,7 +837,7 @@
     <h2 class="display" style="margin-bottom:24px;">Bắt đầu từ<br/><span class="gt-main">một ý tưởng phim</span></h2>
     <p style="color:var(--secondary);font-size:1.05rem;line-height:1.75;margin-bottom:32px;max-width:520px;margin-left:auto;margin-right:auto;">Tạo tài khoản để lưu dự án và thử quy trình làm phim trong CINAI Studio.</p>
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px;">
-      <a href="/#studio" class="btn btn-hero">Mở CINAI Studio</a>
+      <a href="/login.html?next=/studio" class="btn btn-hero">Mở CINAI Studio</a>
       <p style="font-size:.82rem;color:var(--muted);">Cần cấu hình dịch vụ tương ứng để dùng AI và media</p>
     </div>
   </div>
@@ -912,7 +868,7 @@
         <div style="display:flex;flex-direction:column;gap:13px;">
           <a href="#faq" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Câu hỏi thường gặp</a>
           <a href="/docs" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Tài liệu API</a>
-          <a href="/#studio" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Mở CINAI Studio</a>
+          <a href="/login.html?next=/studio" style="text-decoration:none;color:var(--muted);font-size:.875rem;">Mở CINAI Studio</a>
         </div>
       </div>
       <div>
@@ -990,9 +946,44 @@ document.querySelectorAll('a[href^="#"]').forEach(a=>{
 document.querySelectorAll('.faq').forEach(f=>{
   f.addEventListener('toggle',()=>{f.querySelector('.faq-plus').textContent=f.open?'−':'+';});
 });
+
+function escapePackageText(value){
+  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+async function loadCreditPackages(){
+  const container=document.getElementById('credit-packages');
+  const status=document.getElementById('credit-packages-status');
+  if(!container||!status)return;
+  try{
+    const response=await fetch('/api/credits/packages',{credentials:'same-origin'});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    const payload=await response.json();
+    const packages=payload.packages;
+    if(!Array.isArray(packages)||packages.length===0)throw new Error('Danh sách gói xu trống');
+    container.innerHTML=packages.map((pack,index)=>`
+      <article class="price-card reveal ${index?'reveal-delay-'+index:''}">
+        <div class="price-badge" style="position:static;align-self:flex-start;">${escapePackageText(pack.badge)}</div>
+        <h3 style="font-size:1.25rem;margin-bottom:8px;">${escapePackageText(pack.name)}</h3>
+        <div class="price-val gt-main" style="font-size:2rem;">${Number(pack.amount_vnd).toLocaleString('vi-VN')} ₫</div>
+        <p class="price-period">${Number(pack.credits).toLocaleString('vi-VN')} xu · ${Number(pack.unit_vnd).toLocaleString('vi-VN')} ₫/xu</p>
+        <div class="price-divider"></div>
+        <div class="price-features">
+          ${(pack.features||[]).map(feature=>`<div class="price-feature"><span class="pf-check on">✓</span>${escapePackageText(feature)}</div>`).join('')}
+        </div>
+        ${pack.bonus_note?`<p class="pricing-note">${escapePackageText(pack.bonus_note)}</p>`:''}
+        <a href="/login.html?next=/studio" class="btn btn-hero" style="margin-top:22px;padding:13px 24px;">Đăng nhập để nạp xu</a>
+      </article>
+    `).join('');
+    status.textContent=`Giá và số xu được tải từ bảng giá hiện hành. Tỷ lệ quy đổi cơ bản: ${Number(payload.vnd_per_xu).toLocaleString('vi-VN')} ₫/xu; giá mỗi xu có thể thấp hơn ở gói lớn.`;
+  }catch(error){
+    container.innerHTML='<p class="pricing-note" role="alert">Không tải được danh sách gói xu.</p>';
+    status.textContent='Hãy thử tải lại trang hoặc kiểm tra kết nối máy chủ.';
+    console.error('CINAI credit packages could not be loaded.',error);
+  }
+}
+loadCreditPackages();
 </script>
 </div>
-<iframe id="cinai-studio-frame" title="CINAI Studio"></iframe>
 <script>
 updateStudioRoute();
 </script>

@@ -10,6 +10,7 @@ import urllib.request
 import uuid
 from pathlib import Path, PurePosixPath
 from pathlib import PureWindowsPath
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
@@ -338,8 +339,31 @@ def _approved_scenes_for_project(
 
 
 def _render_video(
-    render_id: int, project_id: int, scenes: list[dict], ffmpeg_path: str
+    render_id: int,
+    project_id: int,
+    scenes: list[dict],
+    ffmpeg_path: str,
+    resolution: str = "720p",
+    aspect_ratio: str = "16:9",
 ) -> None:
+    heights = {"480p": 480, "720p": 720, "1080p": 1080}
+    ratios = {
+        "9:16": 9 / 16,
+        "4:5": 4 / 5,
+        "3:4": 3 / 4,
+        "2:3": 2 / 3,
+        "1:1": 1,
+        "4:3": 4 / 3,
+        "3:2": 3 / 2,
+        "16:9": 16 / 9,
+        "2.39:1": 2.39,
+    }
+    height = heights[resolution]
+    width = max(2, round(height * ratios[aspect_ratio] / 2) * 2)
+    video_filter = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1"
+    )
     output_dir = Path(settings.STORAGE_LOCAL_DIR) / "projects" / str(project_id) / "renders"
     output_dir.mkdir(parents=True, exist_ok=True)
     temp_dir = output_dir / f"job-{render_id}"
@@ -369,8 +393,7 @@ def _render_video(
                     "-t",
                     str(duration),
                     "-vf",
-                    "scale=1280:720:force_original_aspect_ratio=increase,"
-                    "crop=1280:720,setsar=1",
+                    video_filter,
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -708,6 +731,10 @@ def request_video_render(
     project_id: int,
     background_tasks: BackgroundTasks,
     episode_number: int | None = Query(default=None, ge=1, le=1000),
+    resolution: Literal["480p", "720p", "1080p"] = Query(default="720p"),
+    aspect_ratio: Literal[
+        "9:16", "4:5", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "2.39:1"
+    ] = Query(default="16:9"),
     user: dict = Depends(get_current_user),
 ) -> dict:
     require_project_owner(project_id, user["id"])
@@ -721,16 +748,43 @@ def request_video_render(
     with get_db() as connection:
         cursor = connection.execute(
             """
-            INSERT INTO video_renders (project_id, episode_number, status)
-            VALUES (?, ?, 'rendering')
+            INSERT INTO video_renders
+                (project_id, episode_number, resolution, aspect_ratio, status)
+            VALUES (?, ?, ?, ?, 'rendering')
             """,
-            (project_id, episode_number),
+            (project_id, episode_number, resolution, aspect_ratio),
         )
         render_id = int(cursor.lastrowid)
     background_tasks.add_task(
-        _render_video, render_id, project_id, scenes, ffmpeg_path
+        _render_video, render_id, project_id, scenes, ffmpeg_path,
+        resolution, aspect_ratio
     )
-    return {"render_id": render_id, "status": "rendering"}
+    return {
+        "render_id": render_id,
+        "status": "rendering",
+        "resolution": resolution,
+        "aspect_ratio": aspect_ratio,
+    }
+
+
+@router.get("/projects/{project_id}/renders")
+def list_video_renders(
+    project_id: int,
+    episode_number: int | None = Query(default=None, ge=1, le=1000),
+    limit: int = Query(default=50, ge=1, le=100),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    require_project_owner(project_id, user["id"])
+    query = "SELECT * FROM video_renders WHERE project_id = ?"
+    parameters: list[int] = [project_id]
+    if episode_number is not None:
+        query += " AND episode_number = ?"
+        parameters.append(episode_number)
+    query += " ORDER BY id DESC LIMIT ?"
+    parameters.append(limit)
+    with get_db() as connection:
+        rows = connection.execute(query, tuple(parameters)).fetchall()
+    return {"renders": [dict(row) for row in rows]}
 
 
 @router.get("/projects/{project_id}/renders/latest")
@@ -784,7 +838,10 @@ def retry_video_render(
     require_project_owner(project_id, user["id"])
     with get_db() as connection:
         prior = connection.execute(
-            "SELECT status, episode_number FROM video_renders WHERE id = ? AND project_id = ?",
+            """
+            SELECT status, episode_number, resolution, aspect_ratio
+            FROM video_renders WHERE id = ? AND project_id = ?
+            """,
             (render_id, project_id),
         ).fetchone()
     if prior is None:
@@ -800,20 +857,29 @@ def retry_video_render(
             detail="Không tìm thấy FFmpeg. Cài FFmpeg hoặc cấu hình FFMPEG_PATH.",
         )
     episode_number = prior["episode_number"]
+    resolution = prior["resolution"] or "720p"
+    aspect_ratio = prior["aspect_ratio"] or "16:9"
     scenes = _approved_scenes_for_project(project_id, episode_number)
     with get_db() as connection:
         cursor = connection.execute(
             """
-            INSERT INTO video_renders (project_id, episode_number, status)
-            VALUES (?, ?, 'rendering')
+            INSERT INTO video_renders
+                (project_id, episode_number, resolution, aspect_ratio, status)
+            VALUES (?, ?, ?, ?, 'rendering')
             """,
-            (project_id, episode_number),
+            (project_id, episode_number, resolution, aspect_ratio),
         )
         new_render_id = int(cursor.lastrowid)
     background_tasks.add_task(
-        _render_video, new_render_id, project_id, scenes, ffmpeg_path
+        _render_video, new_render_id, project_id, scenes, ffmpeg_path,
+        resolution, aspect_ratio
     )
-    return {"render_id": new_render_id, "status": "rendering"}
+    return {
+        "render_id": new_render_id,
+        "status": "rendering",
+        "resolution": resolution,
+        "aspect_ratio": aspect_ratio,
+    }
 
 
 @router.get(

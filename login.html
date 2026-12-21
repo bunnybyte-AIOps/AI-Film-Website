@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Đăng nhập — CINAI Studio</title>
+  <meta name="description" content="Đăng nhập hoặc tạo tài khoản để lưu dự án, kịch bản và xuất video trên CINAI Studio."/>
+  <meta name="color-scheme" content="dark"/>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23171715'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial,sans-serif' font-size='40' font-weight='700' fill='%23ebd2a4'%3EC%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #0f0f11;
+      --bg-panel: #131316;
+      --surface: #19191d;
+      --surface-raised: #202025;
+      --input-bg: #0d0d10;
+      --border: rgba(239, 233, 222, .09);
+      --border-strong: rgba(239, 233, 222, .16);
+      --text: #efe9de;
+      --secondary: #bdb7ab;
+      --muted: #8f8a80;
+      --gold: #d6ad69;
+      --gold-light: #ebd2a4;
+      --gold-ink: #1d1810;
+      --danger-text: #eab0a8;
+      --danger-bg: rgba(207, 105, 90, .09);
+      --danger-border: rgba(217, 142, 132, .26);
+      --info-text: #b7d7c2;
+      --info-bg: rgba(120, 189, 156, .09);
+      --info-border: rgba(120, 189, 156, .25);
+      --ease: cubic-bezier(.22, 1, .36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+    }
+
+    body {
+      font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      line-height: 1.5;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    .auth-shell {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(380px, .88fr);
+      background: var(--bg);
+    }
+
+    /* ── Left Editorial Cinema Showcase ── */
+    .auth-showcase {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 36px 48px 34px;
+      overflow: hidden;
+      background: #0d0c0e;
+      isolation: isolate;
+    }
+
+    .showcase-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(ellipse 72% 56% at 62% 38%, rgba(214, 173, 105, .14), transparent 68%),
+        radial-gradient(ellipse 60% 48% at 18% 82%, rgba(118, 188, 194, .06), transparent 72%),
+        linear-gradient(155deg, #161412 0%, #0e0d10 58%, #0a0a0c 100%);
+    }
+
+    .showcase-grid-lines {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(rgba(239, 233, 222, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(239, 233, 222, .025) 1px, transparent 1px);
+      background-size: 72px 72px;
+      mask-image: radial-gradient(ellipse 85% 75% at 50% 46%, #000 18%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 46%, #000 18%, transparent 80%);
+      pointer-events: none;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      width: fit-content;
+      border-radius: 10px;
+      transition: opacity 160ms ease;
+    }
+
+    .brand-link:hover {
+      opacity: .9;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: linear-gradient(155deg, #2b261d 0%, #191815 100%);
+      border: 1px solid rgba(214, 173, 105, .32);
+      color: var(--gold-light);
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 19px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .brand-name {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+
+    .showcase-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      margin: auto 0;
+      padding: 40px 0;
+    }
+
+    /* Curated film frames strip crafted from CINAI's own studio assets */
+    .film-board {
+      position: relative;
+      max-width: 560px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      grid-template-rows: auto auto;
+      gap: 12px;
+    }
+
+    .film-frame {
+      position: relative;
+      aspect-ratio: 2 / 1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #141316;
+      border: 1px solid rgba(239, 233, 222, .1);
+      transition: transform 420ms var(--ease), border-color 280ms ease;
+    }
+
+    .film-frame.is-hero {
+      grid-row: 1 / 3;
+      aspect-ratio: 16 / 10;
+      height: 100%;
+      border-color: rgba(214, 173, 105, .28);
+    }
+
+    .film-frame img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      opacity: .92;
+    }
+
+    .film-frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 42%, rgba(11, 10, 12, .72) 100%);
+      pointer-events: none;
+    }
+
+    .film-frame figcaption {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 9px;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .film-frame figcaption span:last-child {
+      color: var(--gold-light);
+      font-size: 10px;
+      opacity: .88;
+    }
+
+    .showcase-copy {
+      max-width: 520px;
+    }
+
+    .showcase-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .showcase-eyebrow::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: var(--gold);
+      opacity: .7;
+    }
+
+    .showcase-title {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(2.1rem, 3.2vw, 3.15rem);
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: -.01em;
+      color: var(--text);
+      margin-bottom: 14px;
+    }
+
+    .showcase-desc {
+      max-width: 440px;
+      color: var(--secondary);
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+
+    .showcase-steps {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 20px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .showcase-steps span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .showcase-steps b {
+      color: var(--gold-light);
+      font-weight: 500;
+    }
+
+    .showcase-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .showcase-footer-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .showcase-footer-links a:hover {
+      color: var(--text);
+    }
+
+    /* ── Right Auth Panel ── */
+    .auth-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px 44px 30px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+    }
+
+    .panel-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+    }
+
+    .panel-mobile-brand {
+      display: none;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px 6px 6px;
+      margin-left: -6px;
+      border-radius: 7px;
+      color: var(--muted);
+      font-size: 13px;
+      transition: color 150ms ease, background-color 150ms ease;
+    }
+
+    .back-link:hover {
+      color: var(--text);
+      background: rgba(239, 233, 222, .05);
+    }
+
+    .back-link svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .auth-main {
+      width: min(100%, 400px);
+      margin: auto;
+      padding: 20px 0 28px;
+    }
+
+    .auth-heading {
+      margin-bottom: 22px;
+    }
+
+    .auth-heading h1 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 32px;
+      font-weight: 400;
+      line-height: 1.15;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .auth-heading p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      margin-bottom: 22px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .mode-switch button {
+      min-height: 36px;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 160ms ease, background-color 160ms ease;
+    }
+
+    .mode-switch button:hover {
+      color: var(--text);
+    }
+
+    .mode-switch button.is-active {
+      color: var(--text);
+      background: var(--surface-raised);
+      box-shadow: inset 0 1px 0 rgba(239, 233, 222, .07);
+    }
+
+    .auth-card-body {
+      animation: fadeSlide 220ms var(--ease);
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .google-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .google-button-slot {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .google-status {
+      min-height: 16px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .google-fallback-note {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px dashed var(--border-strong);
+      background: rgba(239, 233, 222, .02);
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .or-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .or-divider::before,
+    .or-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .field label,
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--secondary);
+      margin-bottom: 6px;
+    }
+
+    .field-header label {
+      margin-bottom: 0;
+    }
+
+    .inline-link-btn {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--gold);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 140ms ease;
+    }
+
+    .inline-link-btn:hover {
+      color: var(--gold-light);
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-field {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 14px;
+      transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+    }
+
+    .input-field::placeholder {
+      color: #6b675e;
+    }
+
+    .input-field:hover {
+      border-color: rgba(239, 233, 222, .24);
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(214, 173, 105, .14);
+    }
+
+    .input-field.has-toggle {
+      padding-right: 44px;
+    }
+
+    .input-field.otp-input {
+      font-size: 20px;
+      font-weight: 500;
+      letter-spacing: .38em;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      padding-left: calc(14px + .38em);
+    }
+
+    .password-toggle {
+      position: absolute;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: color 140ms ease, background-color 140ms ease;
+    }
+
+    .password-toggle:hover {
+      color: var(--text);
+      background: rgba(239, 233, 222, .06);
+    }
+
+    .password-toggle svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .channel-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .channel-option {
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+    }
+
+    .channel-option:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .channel-option.is-active {
+      color: var(--gold-light);
+      border-color: rgba(214, 173, 105, .42);
+      background: rgba(214, 173, 105, .08);
+    }
+
+    .field-hint {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status-banner {
+      display: none;
+      margin: 4px 0 16px;
+      padding: 11px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.48;
+      overflow-wrap: anywhere;
+    }
+
+    .status-banner.is-visible {
+      display: block;
+    }
+
+    .status-banner.is-error {
+      color: var(--danger-text);
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+    }
+
+    .status-banner.is-info {
+      color: var(--info-text);
+      background: var(--info-bg);
+      border: 1px solid var(--info-border);
+    }
+
+    .submit-btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--gold);
+      color: var(--gold-ink);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 150ms ease, opacity 150ms ease;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: var(--gold-light);
+    }
+
+    .submit-btn:disabled {
+      opacity: .65;
+      cursor: wait;
+    }
+
+    .btn-spinner {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2px solid rgba(29, 24, 16, .25);
+      border-top-color: var(--gold-ink);
+      animation: spin .7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .auth-footer-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 18px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .auth-footer-actions .inline-link-btn {
+      font-size: 13px;
+    }
+
+    .auth-footer-actions .inline-link-btn:disabled {
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+
+    /* Already signed-in state */
+    .session-card {
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .session-user {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .session-avatar {
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--surface-raised);
+      border: 1px solid rgba(214, 173, 105, .3);
+      color: var(--gold-light);
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .session-user strong {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .session-user span {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .secondary-btn:hover {
+      color: var(--text);
+      background: var(--surface-raised);
+      border-color: rgba(239, 233, 222, .25);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 980px) {
+      .auth-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .auth-showcase {
+        display: none;
+      }
+
+      .auth-panel {
+        border-left: 0;
+        padding: 20px 24px 28px;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      .panel-mobile-brand {
+        display: inline-flex;
+      }
+
+      .auth-main {
+        padding: 28px 0 32px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .auth-panel {
+        padding: 16px 18px 24px;
+      }
+
+      .auth-heading h1 {
+        font-size: 28px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-shell">
+    <!-- Left Cinema Showcase -->
+    <aside class="auth-showcase" aria-label="Giới thiệu CINAI Studio">
+      <div class="showcase-backdrop" aria-hidden="true"></div>
+      <div class="showcase-grid-lines" aria-hidden="true"></div>
+
+      <a href="/" class="brand-link" title="Về trang chủ CINAI">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span class="brand-text">
+          <span class="brand-name">CINAI</span>
+          <span class="brand-sub">AI Film Production Studio</span>
+        </span>
+      </a>
+
+      <div class="showcase-stage">
+        <div class="film-board" aria-hidden="true">
+          <figure class="film-frame is-hero">
+            <img src="/public/tools/scene-generator.webp" alt="" loading="eager" decoding="async"/>
+            <figcaption><span>Phân cảnh &amp; góc máy</span><span>01</span></figcaption>
+          </figure>
+          <figure class="film-frame">
+            <img src="/public/tools/movie-script.webp" alt="" loading="eager" decoding="async"/>
+            <figcaption><span>Kịch bản</span><span>02</span></figcaption>
+          </figure>
+          <figure class="film-frame">
+            <img src="/public/tools/voice-dubbing.webp" alt="" loading="eager" decoding="async"/>
+            <figcaption><span>Lồng tiếng</span><span>03</span></figcaption>
+          </figure>
+        </div>
+
+        <div class="showcase-copy">
+          <div class="showcase-eyebrow">Không gian làm phim AI</div>
+          <h2 class="showcase-title">Một xưởng phim, từ trang giấy đến bản dựng.</h2>
+          <p class="showcase-desc">Phát triển ý tưởng, quản lý nhân vật, chia phân cảnh, tạo giọng đọc và dựng video thử nghiệm 720p ngay trong một nơi thống nhất.</p>
+          <div class="showcase-steps">
+            <span><b>01</b> Ý tưởng &amp; kịch bản</span>
+            <span><b>02</b> Phân cảnh &amp; hình ảnh</span>
+            <span><b>03</b> Âm thanh &amp; xuất phim</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="showcase-footer">
+        <span>© CINAI Studio</span>
+        <div class="showcase-footer-links">
+          <a href="/">Trang chủ</a>
+          <a href="/legal">Chính sách</a>
+        </div>
+      </footer>
+    </aside>
+
+    <!-- Right Auth Form Column -->
+    <main class="auth-panel">
+      <div class="panel-topbar">
+        <a href="/" class="brand-link panel-mobile-brand" title="Về trang chủ CINAI">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-text">
+            <span class="brand-name">CINAI</span>
+          </span>
+        </a>
+        <a href="/" class="back-link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Về trang chủ</span>
+        </a>
+      </div>
+
+      <section class="auth-main" aria-live="polite">
+        <div id="auth-root"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const appLocation = window.location.hostname ? window.location : window.parent.location;
+      const isLocalDevHost = ['localhost', '127.0.0.1'].includes(appLocation.hostname);
+      if (isLocalDevHost && appLocation.port !== '8000') {
+        const backendUrl = new URL('/login', `${appLocation.protocol}//${appLocation.hostname}:8000`);
+        backendUrl.search = appLocation.search;
+        window.location.replace(backendUrl.href);
+        return;
+      }
+      const API_BASE = isLocalDevHost && appLocation.port !== '8000'
+        ? `${appLocation.protocol}//${appLocation.hostname}:8000/api`
+        : '/api';
+
+      const params = new URLSearchParams(window.location.search);
+      const nextUrl = sanitizeNextUrl(params.get('next'));
+
+      let mode = ['register', 'forgot'].includes(params.get('mode')) ? params.get('mode') : 'login';
+      let pendingContact = '';
+      let pendingChannel = 'email';
+      let pendingName = '';
+      let pendingPassword = '';
+      let isSubmitting = false;
+      let resendCooldown = 0;
+      let cooldownTimer = null;
+      let googleScriptPromise = null;
+
+      const root = document.getElementById('auth-root');
+
+      function sanitizeNextUrl(raw) {
+        if (!raw || typeof raw !== 'string') return '/studio';
+        const trimmed = raw.trim();
+        if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+          return '/studio';
+        }
+        if (trimmed.startsWith('/login')) return '/studio';
+        return trimmed;
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
+      }
+
+      async function apiRequest(path, options = {}) {
+        const headers = { ...(options.headers || {}) };
+        if (options.body && !headers['Content-Type']) {
+          headers['Content-Type'] = 'application/json';
+        }
+        let response;
+        try {
+          response = await fetch(`${API_BASE}${path}`, {
+            ...options,
+            headers,
+            credentials: 'include'
+          });
+        } catch {
+          throw new Error('Không thể kết nối máy chủ CINAI. Hãy kiểm tra backend đang chạy rồi thử lại.');
+        }
+        const payload = response.status === 204 ? null : await response.json().catch(() => null);
+        if (!response.ok) {
+          const message = Array.isArray(payload?.detail)
+            ? payload.detail.map(item => `${item.loc?.at(-1) || 'Trường'}: ${item.msg}`).join(' · ')
+            : payload?.detail || `Yêu cầu thất bại (HTTP ${response.status}).`;
+          const err = new Error(message);
+          err.status = response.status;
+          throw err;
+        }
+        return payload;
+      }
+
+      function startResendCooldown(seconds = 30) {
+        window.clearInterval(cooldownTimer);
+        resendCooldown = seconds;
+        updateResendButton();
+        cooldownTimer = window.setInterval(() => {
+          resendCooldown = Math.max(0, resendCooldown - 1);
+          updateResendButton();
+          if (resendCooldown === 0) window.clearInterval(cooldownTimer);
+        }, 1000);
+      }
+
+      function updateResendButton() {
+        const btn = root.querySelector('[data-resend]');
+        if (!btn) return;
+        btn.disabled = resendCooldown > 0;
+        btn.textContent = resendCooldown > 0
+          ? `Gửi lại mã OTP (${resendCooldown}s)`
+          : 'Gửi lại mã OTP';
+      }
+
+      function showBanner(type, message) {
+        const banner = root.querySelector('#auth-banner');
+        if (!banner) return;
+        if (!message) {
+          banner.textContent = '';
+          banner.className = 'status-banner';
+          return;
+        }
+        banner.textContent = message;
+        banner.className = `status-banner is-visible ${type === 'info' ? 'is-info' : 'is-error'}`;
+        banner.setAttribute('role', type === 'info' ? 'status' : 'alert');
+      }
+
+      function loadGoogleIdentityServices() {
+        if (window.google?.accounts?.id) return Promise.resolve();
+        if (googleScriptPromise) return googleScriptPromise;
+        googleScriptPromise = new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://accounts.google.com/gsi/client';
+          script.async = true;
+          script.defer = true;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Không tải được dịch vụ đăng nhập Google.'));
+          document.head.appendChild(script);
+        });
+        return googleScriptPromise;
+      }
+
+      async function setupGoogleButton(container) {
+        if (!container) return;
+        const slot = container.querySelector('[data-google-button]');
+        const status = container.querySelector('[data-google-status]');
+        const divider = root.querySelector('[data-or-divider]');
+        try {
+          const config = await apiRequest('/auth/google/config');
+          if (!container.isConnected) return;
+          if (!config?.configured || !config?.client_id) {
+            container.style.display = 'none';
+            if (divider) divider.style.display = 'none';
+            return;
+          }
+          await loadGoogleIdentityServices();
+          if (!container.isConnected) return;
+          window.google.accounts.id.initialize({
+            client_id: config.client_id,
+            callback: async ({ credential }) => {
+              showBanner('', '');
+              try {
+                await apiRequest('/auth/google', {
+                  method: 'POST',
+                  body: JSON.stringify({ credential })
+                });
+                window.location.replace(nextUrl);
+              } catch (err) {
+                showBanner('error', err.message);
+              }
+            }
+          });
+          const btnWidth = Math.max(240, Math.min(400, Math.floor(slot.clientWidth || 380)));
+          window.google.accounts.id.renderButton(slot, {
+            type: 'standard',
+            theme: 'outline',
+            size: 'large',
+            text: 'continue_with',
+            shape: 'rectangular',
+            width: btnWidth
+          });
+          if (status) status.textContent = '';
+        } catch (err) {
+          if (status) status.textContent = err.message;
+        }
+      }
+
+      function eyeIcon(visible) {
+        if (visible) {
+          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 20c-7 0-11-8-11-8a21.7 21.7 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a21.7 21.7 0 0 1-2.16 3.19"/><path d="m1 1 22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>';
+        }
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      }
+
+      function setSubmitLoading(loading, defaultLabel) {
+        isSubmitting = loading;
+        const btn = root.querySelector('#auth-submit');
+        if (!btn) return;
+        btn.disabled = loading;
+        btn.innerHTML = loading
+          ? `<span class="btn-spinner" aria-hidden="true"></span><span>Đang xử lý...</span>`
+          : escapeHtml(defaultLabel);
+      }
+
+      function renderSessionState(user) {
+        const displayName = user.full_name || user.email || user.phone || 'Người dùng';
+        const subtitle = user.email || user.phone || 'Tài khoản đã xác thực';
+        const initials = displayName.trim().slice(0, 2).toUpperCase();
+        root.innerHTML = `
+          <div class="auth-card-body">
+            <div class="auth-heading">
+              <h1>Bạn đã đăng nhập</h1>
+              <p>Phiên làm việc hiện tại vẫn đang hoạt động. Bạn có thể vào thẳng Studio hoặc đổi tài khoản khác.</p>
+            </div>
+            <div class="session-card">
+              <div class="session-user">
+                <div class="session-avatar" aria-hidden="true">${escapeHtml(initials)}</div>
+                <div style="min-width:0;">
+                  <strong>${escapeHtml(displayName)}</strong>
+                  <span>${escapeHtml(subtitle)}</span>
+                </div>
+              </div>
+              <a class="submit-btn" href="${escapeHtml(nextUrl)}">Vào CINAI Studio</a>
+              <button type="button" class="secondary-btn" id="switch-account-btn">Đăng xuất &amp; đổi tài khoản</button>
+            </div>
+          </div>
+        `;
+        root.querySelector('#switch-account-btn')?.addEventListener('click', async () => {
+          try {
+            await apiRequest('/auth/logout', { method: 'POST', body: '{}' });
+            sessionStorage.removeItem('cinai_project_id');
+          } catch {
+            // Proceed to login screen anyway
+          }
+          render();
+        });
+      }
+
+      function render(bannerMessage = '', bannerType = 'error') {
+        const isLogin = mode === 'login';
+        const isRegister = mode === 'register';
+        const isVerifyReg = mode === 'register-verify';
+        const isForgot = mode === 'forgot';
+        const isVerifyReset = mode === 'forgot-verify';
+        const enteringContact = isRegister || isForgot;
+        const enteringCode = isVerifyReg || isVerifyReset;
+        const showTabs = isLogin || isRegister;
+        const showGoogle = isLogin || isRegister;
+
+        const headingTitle = isLogin ? 'Chào mừng trở lại'
+          : isRegister ? 'Tạo tài khoản mới'
+          : isVerifyReg ? 'Xác minh tài khoản'
+          : isForgot ? 'Khôi phục mật khẩu'
+          : 'Đặt mật khẩu mới';
+
+        const headingDesc = isLogin ? 'Đăng nhập để tiếp tục dự án phim và đồng bộ tài nguyên của bạn.'
+          : isRegister ? 'Dùng email hoặc số điện thoại để nhận mã xác minh OTP 6 số.'
+          : isVerifyReg ? `Nhập mã xác minh 6 số đã gửi đến ${escapeHtml(pendingContact)}.`
+          : isForgot ? 'Nhập email hoặc số điện thoại đã đăng ký để nhận mã đặt lại mật khẩu.'
+          : `Nhập mã OTP đã gửi đến ${escapeHtml(pendingContact)} cùng mật khẩu mới.`;
+
+        const submitLabel = isLogin ? 'Đăng nhập'
+          : isRegister ? 'Gửi mã xác minh'
+          : isVerifyReg ? 'Xác minh & tạo tài khoản'
+          : isForgot ? 'Gửi mã khôi phục'
+          : 'Đặt lại mật khẩu';
+
+        const fieldsHtml = isLogin ? `
+          <div class="field">
+            <label for="auth-identifier">Email hoặc số điện thoại</label>
+            <input id="auth-identifier" name="identifier" class="input-field" type="text" autocomplete="username" placeholder="ban@example.com hoặc 0901234567" required maxlength="254" value="${escapeHtml(pendingContact)}"/>
+          </div>
+          <div class="field">
+            <div class="field-header">
+              <label for="auth-password">Mật khẩu</label>
+              <button type="button" class="inline-link-btn" data-mode="forgot">Quên mật khẩu?</button>
+            </div>
+            <div class="input-wrap">
+              <input id="auth-password" name="password" class="input-field has-toggle" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required maxlength="128"/>
+              <button type="button" class="password-toggle" data-toggle-password="auth-password" aria-label="Hiện mật khẩu">${eyeIcon(false)}</button>
+            </div>
+          </div>
+        ` : enteringContact ? `
+          ${isRegister ? `
+            <div class="field">
+              <label for="auth-fullname">Họ và tên</label>
+              <input id="auth-fullname" name="full_name" class="input-field" type="text" autocomplete="name" placeholder="Ví dụ: Nguyễn Minh Anh" required maxlength="120" value="${escapeHtml(pendingName)}"/>
+            </div>
+          ` : ''}
+          <div class="field">
+            <span class="field-label">Hình thức xác minh</span>
+            <div class="channel-switch" role="radiogroup" aria-label="Chọn hình thức xác minh">
+              <button type="button" class="channel-option ${pendingChannel === 'email' ? 'is-active' : ''}" data-channel="email" aria-pressed="${pendingChannel === 'email'}">Email</button>
+              <button type="button" class="channel-option ${pendingChannel === 'phone' ? 'is-active' : ''}" data-channel="phone" aria-pressed="${pendingChannel === 'phone'}">Số điện thoại</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="auth-contact">${pendingChannel === 'phone' ? 'Số điện thoại' : 'Email'}</label>
+            <input id="auth-contact" name="contact" class="input-field" type="${pendingChannel === 'phone' ? 'tel' : 'email'}" autocomplete="${pendingChannel === 'phone' ? 'tel' : 'email'}" placeholder="${pendingChannel === 'phone' ? '+84901234567' : 'ban@example.com'}" required maxlength="254" value="${escapeHtml(pendingContact)}"/>
+          </div>
+          ${isRegister ? `
+            <div class="field">
+              <label for="auth-reg-password">Mật khẩu</label>
+              <div class="input-wrap">
+                <input id="auth-reg-password" name="password" class="input-field has-toggle" type="password" autocomplete="new-password" placeholder="Tối thiểu 10 ký tự" required minlength="10" maxlength="128" value="${escapeHtml(pendingPassword)}"/>
+                <button type="button" class="password-toggle" data-toggle-password="auth-reg-password" aria-label="Hiện mật khẩu">${eyeIcon(false)}</button>
+              </div>
+              <div class="field-hint">Nên dùng ít nhất 10 ký tự gồm chữ và số.</div>
+            </div>
+          ` : ''}
+        ` : `
+          <div class="field">
+            <label for="auth-otp">Mã OTP (6 chữ số)</label>
+            <input id="auth-otp" name="otp" class="input-field otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required/>
+          </div>
+          ${isVerifyReset ? `
+            <div class="field">
+              <label for="auth-new-password">Mật khẩu mới</label>
+              <div class="input-wrap">
+                <input id="auth-new-password" name="new_password" class="input-field has-toggle" type="password" autocomplete="new-password" placeholder="Tối thiểu 10 ký tự" required minlength="10" maxlength="128"/>
+                <button type="button" class="password-toggle" data-toggle-password="auth-new-password" aria-label="Hiện mật khẩu">${eyeIcon(false)}</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        const footerHtml = isLogin
+          ? `<span>Chưa có tài khoản? <button type="button" class="inline-link-btn" data-mode="register">Đăng ký ngay</button></span>`
+          : isRegister
+            ? `<span>Đã có tài khoản? <button type="button" class="inline-link-btn" data-mode="login">Đăng nhập</button></span>`
+            : enteringCode
+              ? `<button type="button" class="inline-link-btn" data-resend="true">Gửi lại mã OTP</button>
+                 <button type="button" class="inline-link-btn" data-mode="${isVerifyReg ? 'register' : 'forgot'}">Đổi email hoặc số điện thoại</button>`
+              : `<button type="button" class="inline-link-btn" data-mode="login">← Quay lại đăng nhập</button>`;
+
+        root.innerHTML = `
+          <div class="auth-card-body">
+            <div class="auth-heading">
+              <h1>${headingTitle}</h1>
+              <p>${headingDesc}</p>
+            </div>
+
+            ${showTabs ? `
+              <div class="mode-switch" role="tablist" aria-label="Chọn đăng nhập hoặc đăng ký">
+                <button type="button" role="tab" aria-selected="${isLogin}" class="${isLogin ? 'is-active' : ''}" data-mode="login">Đăng nhập</button>
+                <button type="button" role="tab" aria-selected="${isRegister}" class="${isRegister ? 'is-active' : ''}" data-mode="register">Đăng ký</button>
+              </div>
+            ` : ''}
+
+            ${showGoogle ? `
+              <div class="google-block" data-google-container>
+                <div class="google-button-slot" data-google-button></div>
+                <span class="google-status" data-google-status role="status"></span>
+              </div>
+              <div class="or-divider" data-or-divider>hoặc tiếp tục với mật khẩu</div>
+            ` : ''}
+
+            <form id="auth-form" novalidate>
+              ${fieldsHtml}
+              <div id="auth-banner" class="status-banner" role="alert"></div>
+              <button id="auth-submit" type="submit" class="submit-btn">${submitLabel}</button>
+            </form>
+
+            <div class="auth-footer-actions">${footerHtml}</div>
+          </div>
+        `;
+
+        if (bannerMessage) showBanner(bannerType, bannerMessage);
+        if (showGoogle) setupGoogleButton(root.querySelector('[data-google-container]'));
+        if (enteringCode) updateResendButton();
+
+        // Bind mode switches
+        root.querySelectorAll('[data-mode]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetMode = btn.dataset.mode;
+            if (targetMode === mode) return;
+            mode = targetMode;
+            render();
+          });
+        });
+
+        // Bind channel segmented switch
+        root.querySelectorAll('[data-channel]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const currentName = root.querySelector('input[name="full_name"]');
+            const currentPwd = root.querySelector('input[name="password"]');
+            if (currentName) pendingName = currentName.value;
+            if (currentPwd) pendingPassword = currentPwd.value;
+            pendingChannel = btn.dataset.channel;
+            pendingContact = '';
+            render();
+          });
+        });
+
+        // Bind password visibility toggles
+        root.querySelectorAll('[data-toggle-password]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const input = document.getElementById(btn.dataset.togglePassword);
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+            btn.innerHTML = eyeIcon(show);
+          });
+        });
+
+        // Numeric filter on OTP input
+        const otpInput = root.querySelector('#auth-otp');
+        otpInput?.addEventListener('input', () => {
+          otpInput.value = otpInput.value.replace(/\D/g, '').slice(0, 6);
+        });
+
+        // Resend OTP
+        root.querySelector('[data-resend]')?.addEventListener('click', async () => {
+          if (resendCooldown > 0) return;
+          showBanner('', '');
+          try {
+            const purpose = isVerifyReg ? 'register' : 'password_reset';
+            const result = await apiRequest('/auth/otp/request', {
+              method: 'POST',
+              body: JSON.stringify({ channel: pendingChannel, contact: pendingContact, purpose })
+            });
+            startResendCooldown(30);
+            showBanner('info', result.message);
+          } catch (err) {
+            showBanner('error', err.message);
+          }
+        });
+
+        // Focus first input smoothly
+        root.querySelector('form input')?.focus();
+
+        // Submit handler
+        root.querySelector('#auth-form').addEventListener('submit', async event => {
+          event.preventDefault();
+          if (isSubmitting) return;
+          const form = event.currentTarget;
+          if (!form.reportValidity()) return;
+
+          const values = Object.fromEntries(new FormData(form).entries());
+          showBanner('', '');
+          setSubmitLoading(true, submitLabel);
+
+          try {
+            if (isLogin) {
+              pendingContact = String(values.identifier || '').trim();
+              await apiRequest('/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({
+                  identifier: pendingContact,
+                  password: values.password
+                })
+              });
+              window.location.replace(nextUrl);
+              return;
+            }
+
+            if (enteringContact) {
+              pendingContact = String(values.contact || '').trim();
+              if (isRegister) {
+                pendingName = String(values.full_name || '').trim();
+                pendingPassword = String(values.password || '');
+              }
+              const result = await apiRequest('/auth/otp/request', {
+                method: 'POST',
+                body: JSON.stringify({
+                  channel: pendingChannel,
+                  contact: pendingContact,
+                  purpose: isRegister ? 'register' : 'password_reset'
+                })
+              });
+              mode = isRegister ? 'register-verify' : 'forgot-verify';
+              startResendCooldown(30);
+              render(result.message, 'info');
+              return;
+            }
+
+            if (isVerifyReg) {
+              await apiRequest('/auth/register/verify', {
+                method: 'POST',
+                body: JSON.stringify({
+                  channel: pendingChannel,
+                  contact: pendingContact,
+                  otp: String(values.otp || '').trim(),
+                  password: pendingPassword,
+                  full_name: pendingName
+                })
+              });
+              window.location.replace(nextUrl);
+              return;
+            }
+
+            const result = await apiRequest('/auth/password/reset', {
+              method: 'POST',
+              body: JSON.stringify({
+                channel: pendingChannel,
+                contact: pendingContact,
+                otp: String(values.otp || '').trim(),
+                new_password: String(values.new_password || '')
+              })
+            });
+            pendingPassword = '';
+            mode = 'login';
+            render(result.message, 'info');
+          } catch (err) {
+            setSubmitLoading(false, submitLabel);
+            showBanner('error', err.message);
+          } finally {
+            if (isSubmitting) setSubmitLoading(false, submitLabel);
+          }
+        });
+      }
+
+      // Check existing session gently on load
+      (async () => {
+        try {
+          const user = await apiRequest('/auth/me');
+          if (user && params.get('switch') !== '1') {
+            renderSessionState(user);
+            return;
+          }
+        } catch {
+          // Not authenticated — show login form directly
+        }
+        render();
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@ from typing import Any, Dict, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-AIProvider = Literal["gemini", "grok", "groq"]
+AIProvider = Literal["gemini", "grok", "groq", "deepseek", "openai"]
 
 
 class AIProviderRequest(BaseModel):

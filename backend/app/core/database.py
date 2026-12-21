@@ -393,6 +393,8 @@ def initialize_database() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 project_id INTEGER NOT NULL,
                 episode_number INTEGER,
+                resolution TEXT NOT NULL DEFAULT '720p',
+                aspect_ratio TEXT NOT NULL DEFAULT '16:9',
                 status TEXT NOT NULL DEFAULT 'queued',
                 file_url TEXT,
                 error_message TEXT,
@@ -411,12 +413,24 @@ def initialize_database() -> None:
                 error_message TEXT,
                 prompt TEXT NOT NULL,
                 result_path TEXT,
+                credits_cost INTEGER NOT NULL DEFAULT 0,
+                billing_detail TEXT,
+                credits_refunded INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             CREATE INDEX IF NOT EXISTS idx_engine_jobs_project
                 ON engine_jobs(project_id, id DESC);
             """
+        )
+        _ensure_columns(
+            connection,
+            "engine_jobs",
+            {
+                "credits_cost": "INTEGER NOT NULL DEFAULT 0",
+                "billing_detail": "TEXT",
+                "credits_refunded": "INTEGER NOT NULL DEFAULT 0",
+            },
         )
 
         _ensure_columns(
@@ -511,6 +525,8 @@ def initialize_database() -> None:
             "video_renders",
             {
                 "episode_number": "INTEGER",
+                "resolution": "TEXT NOT NULL DEFAULT '720p'",
+                "aspect_ratio": "TEXT NOT NULL DEFAULT '16:9'",
                 "error_message": "TEXT",
                 "updated_at": "TEXT",
             },

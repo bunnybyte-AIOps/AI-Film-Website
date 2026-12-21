@@ -411,7 +411,10 @@ class GrokServiceTests(unittest.TestCase):
         orchestrator.api_key = "private-test-key"
         orchestrator.model = "grok-test"
 
-        with patch("app.services.grok_service.urllib.request.urlopen", side_effect=error):
+        with patch(
+            "app.services.openai_compatible_service.urllib.request.urlopen",
+            side_effect=error,
+        ):
             with self.assertRaisesRegex(
                 GeminiAPIError, "Incorrect API key provided."
             ) as caught:
@@ -433,7 +436,7 @@ class GrokServiceTests(unittest.TestCase):
         orchestrator.model = "grok-test"
 
         with patch(
-            "app.services.grok_service.urllib.request.urlopen",
+            "app.services.openai_compatible_service.urllib.request.urlopen",
             return_value=response,
         ) as urlopen:
             result = orchestrator._call_gemini("system", "prompt")
@@ -466,7 +469,7 @@ class GroqServiceTests(unittest.TestCase):
         orchestrator.model = "groq-test-model"
 
         with patch(
-            "app.services.groq_service.urllib.request.urlopen",
+            "app.services.openai_compatible_service.urllib.request.urlopen",
             return_value=response,
         ) as urlopen:
             result = orchestrator._call_gemini("system", "prompt")
@@ -619,12 +622,14 @@ class ApiWorkflowTests(unittest.TestCase):
         self.assertEqual(studio.text, studio_html.text)
         self.assertNotEqual(landing.text, studio.text)
         self.assertIn('id="cinai-landing-page"', landing.text)
-        self.assertIn('id="cinai-studio-frame"', landing.text)
-        self.assertIn("cinai-studio-route", landing.text)
-        self.assertIn("hashchange", landing.text)
-        self.assertIn("studio.html", landing.text)
-        self.assertIn('href="/?auth=login#studio"', landing.text)
-        self.assertIn('href="/#studio"', landing.text)
+        self.assertNotIn('id="cinai-studio-frame"', landing.text)
+        self.assertIn("window.location.replace(studioUrl.href)", landing.text)
+        self.assertIn('href="/login.html?next=/studio"', landing.text)
+        self.assertNotIn('href="/#studio"', landing.text)
+        self.assertNotIn("Dùng thử CINAI", landing.text)
+        login = self.client.get("/login")
+        self.assertEqual(login.status_code, 200)
+        self.assertNotIn('id="guest-studio-link"', login.text)
         self.assertIn("previewCharacterVoice", studio.text)
         self.assertIn("Tải media lên", studio.text)
         self.assertIn("Đăng video", studio.text)
@@ -634,6 +639,15 @@ class ApiWorkflowTests(unittest.TestCase):
         self.assertIn("BẢN NHÁP", legal.text)
         self.assertIn("Cá nhân phát triển dự án", legal.text)
         self.assertIn("thanhthaozzz28@gmail.com", legal.text)
+
+    def test_studio_routes_redirect_unauthenticated_users_to_login(self) -> None:
+        self.client.cookies.clear()
+
+        for path in ("/studio", "/studio.html"):
+            with self.subTest(path=path):
+                response = self.client.get(path, follow_redirects=False)
+                self.assertEqual(response.status_code, 303)
+                self.assertEqual(response.headers["location"], "/login?next=/studio")
 
     def test_scene_can_be_created_for_selected_episode_and_updated(self) -> None:
         created = self.client.post(
@@ -1131,6 +1145,32 @@ class ApiWorkflowTests(unittest.TestCase):
             "Nguồn tín hiệu",
         )
 
+    def test_story_panel_keeps_latest_nonempty_screenplay_visible(self) -> None:
+        original_script = "INT. HARBOR - NIGHT\nA signal cuts through the rain."
+        saved = self.client.put(
+            f"/api/projects/{self.project_id}/story",
+            json={"fountain_script": original_script, "episode_number": 1},
+            headers=self.headers,
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+
+        with get_db() as connection:
+            connection.execute(
+                """
+                INSERT INTO stories
+                    (project_id, episode_number, fountain_script, data_json)
+                VALUES (?, 1, '', ?)
+                """,
+                (self.project_id, json.dumps({"scenes": []})),
+            )
+
+        response = self.client.get(
+            f"/api/projects/{self.project_id}/story?episode_number=1",
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["fountain_script"], original_script)
+
     def test_character_and_world_crud_stays_project_scoped(self) -> None:
         created_character = self.client.post(
             f"/api/projects/{self.project_id}/characters",
@@ -1514,6 +1554,33 @@ class ApiWorkflowTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(retry_render["episode_number"], 2)
 
+    def test_video_render_uses_selected_resolution_and_aspect_ratio(self) -> None:
+        with (
+            patch("app.api.media_routes._find_ffmpeg", return_value="ffmpeg"),
+            patch(
+                "app.api.media_routes._approved_scenes_for_project",
+                return_value=[{"id": 1}],
+            ),
+            patch("app.api.media_routes._render_video") as render_video,
+        ):
+            response = self.client.post(
+                f"/api/media/projects/{self.project_id}/render"
+                "?episode_number=2&resolution=1080p&aspect_ratio=9%3A16",
+                headers=self.headers,
+            )
+
+        self.assertEqual(response.status_code, 202, response.text)
+        self.assertEqual(response.json()["resolution"], "1080p")
+        self.assertEqual(response.json()["aspect_ratio"], "9:16")
+        render_video.assert_called_once()
+        self.assertEqual(render_video.call_args.args[-2:], ("1080p", "9:16"))
+        with get_db() as connection:
+            row = connection.execute(
+                "SELECT resolution, aspect_ratio FROM video_renders WHERE id = ?",
+                (response.json()["render_id"],),
+            ).fetchone()
+        self.assertEqual((row["resolution"], row["aspect_ratio"]), ("1080p", "9:16"))
+
     def test_media_retry_status_and_subtitle_download(self) -> None:
         self._create_story_and_script()
         with get_db() as connection:
@@ -1716,6 +1783,25 @@ class ApiWorkflowTests(unittest.TestCase):
         self.assertEqual(status_response.status_code, 200)
         self.assertEqual(status_response.json()["status"], "paid")
 
+    def test_tool_quote_returns_server_price_and_authenticated_balance(self) -> None:
+        response = self.client.post(
+            "/api/tools/text-to-speech/quote",
+            json={
+                "model_id": "eleven-cinema-pro",
+                "duration_seconds": 20,
+            },
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["quote"]["total_xu"], 42)
+        self.assertEqual(
+            payload["quote"]["formula_text"],
+            "2 xu/giây × 20 giây + 2 xu (khởi tạo)",
+        )
+        self.assertEqual(payload["remaining_credits"], 100)
+
     def test_social_publish_options_require_a_connected_account(self) -> None:
         response = self.client.get(
             f"/api/social/projects/{self.project_id}/youtube/publish-options",
@@ -1797,6 +1883,43 @@ class ApiWorkflowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["id"], second_id)
+
+    def test_video_render_history_filters_episode_and_orders_newest_first(self) -> None:
+        with get_db() as connection:
+            first = connection.execute(
+                """
+                INSERT INTO video_renders (project_id, episode_number, status, file_url)
+                VALUES (?, 1, 'ready', '/storage/projects/1/renders/first.mp4')
+                """,
+                (self.project_id,),
+            )
+            first_id = int(first.lastrowid)
+            second = connection.execute(
+                """
+                INSERT INTO video_renders (project_id, episode_number, status, file_url)
+                VALUES (?, 1, 'ready', '/storage/projects/1/renders/second.mp4')
+                """,
+                (self.project_id,),
+            )
+            second_id = int(second.lastrowid)
+            connection.execute(
+                """
+                INSERT INTO video_renders (project_id, episode_number, status, file_url)
+                VALUES (?, 2, 'ready', '/storage/projects/1/renders/other-episode.mp4')
+                """,
+                (self.project_id,),
+            )
+
+        response = self.client.get(
+            f"/api/media/projects/{self.project_id}/renders?episode_number=1",
+            headers=self.headers,
+        )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(
+            [render["id"] for render in response.json()["renders"]],
+            [second_id, first_id],
+        )
 
     def test_authenticated_media_upload_creates_review_asset(self) -> None:
         image_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24

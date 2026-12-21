@@ -5,6 +5,8 @@ from app.schemas.ai_schemas import AIProvider
 from app.services.gemini_service import gemini_orchestrator
 from app.services.groq_service import groq_orchestrator
 from app.services.grok_service import grok_orchestrator
+from app.services.deepseek_service import deepseek_orchestrator
+from app.services.openai_service import openai_orchestrator
 
 
 def get_ai_provider(provider: AIProvider):
@@ -22,6 +24,20 @@ def get_ai_provider(provider: AIProvider):
                 detail="Groq chưa được cấu hình. Thêm GROQ_API_KEY vào backend/.env rồi khởi động lại backend.",
             )
         return groq_orchestrator
+    if provider == "deepseek":
+        if not settings.DEEPSEEK_API_KEY:
+            raise HTTPException(
+                status_code=503,
+                detail="DeepSeek chưa được cấu hình. Thêm DEEPSEEK_API_KEY vào backend/.env rồi khởi động lại backend.",
+            )
+        return deepseek_orchestrator
+    if provider == "openai":
+        if not settings.OPENAI_API_KEY:
+            raise HTTPException(
+                status_code=503,
+                detail="OpenAI chưa được cấu hình. Thêm OPENAI_API_KEY vào backend/.env rồi khởi động lại backend.",
+            )
+        return openai_orchestrator
     if not settings.XAI_API_KEY:
         raise HTTPException(
             status_code=503,

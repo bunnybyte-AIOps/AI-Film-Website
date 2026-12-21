@@ -130,6 +130,30 @@ def _season_rows(connection, project_id: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _latest_story_with_script(connection, project_id: int, episode_number: int | None):
+    if episode_number is None:
+        rows = connection.execute(
+            "SELECT * FROM stories WHERE project_id = ? ORDER BY id DESC",
+            (project_id,),
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            """
+            SELECT * FROM stories
+            WHERE project_id = ? AND episode_number = ?
+            ORDER BY id DESC
+            """,
+            (project_id, episode_number),
+        ).fetchall()
+
+    for row in rows:
+        data = _decode_json(row["data_json"], {})
+        script = row["fountain_script"] or data.get("fountain_script") or data.get("script")
+        if isinstance(script, str) and script.strip():
+            return row
+    return rows[0] if rows else None
+
+
 @dashboard_router.get("/dashboard")
 def get_dashboard(
     project_id: int | None = Query(default=None, gt=0),
@@ -247,11 +271,8 @@ def get_project_story(
             """,
             (project_id,),
         ).fetchone()
+        story = _latest_story_with_script(connection, project_id, episode_number)
         if episode_number is None:
-            story = connection.execute(
-                "SELECT * FROM stories WHERE project_id = ? ORDER BY id DESC LIMIT 1",
-                (project_id,),
-            ).fetchone()
             scenes = connection.execute(
                 """
                 SELECT * FROM scenes
@@ -268,14 +289,6 @@ def get_project_story(
                 (project_id, project_id),
             ).fetchall()
         else:
-            story = connection.execute(
-                """
-                SELECT * FROM stories
-                WHERE project_id = ? AND episode_number = ?
-                ORDER BY id DESC LIMIT 1
-                """,
-                (project_id, episode_number),
-            ).fetchone()
             scenes = connection.execute(
                 """
                 SELECT * FROM scenes
@@ -1237,6 +1250,10 @@ def save_project_story(
     project_id: int, payload: StoryInput, user: dict = Depends(get_current_user)
 ) -> dict:
     require_project_owner(project_id, user["id"])
+    data_json = json.dumps(
+        {"fountain_script": payload.fountain_script},
+        ensure_ascii=False,
+    )
     with get_db() as connection:
         existing = connection.execute(
             "SELECT id FROM stories WHERE project_id = ? AND episode_number = ?",
@@ -1244,13 +1261,22 @@ def save_project_story(
         ).fetchone()
         if existing:
             connection.execute(
-                "UPDATE stories SET fountain_script = ? WHERE id = ?",
-                (payload.fountain_script, existing["id"]),
+                "UPDATE stories SET fountain_script = ?, data_json = ? WHERE id = ?",
+                (payload.fountain_script, data_json, existing["id"]),
             )
         else:
             connection.execute(
-                "INSERT INTO stories (project_id, episode_number, fountain_script) VALUES (?, ?, ?)",
-                (project_id, payload.episode_number, payload.fountain_script),
+                """
+                INSERT INTO stories
+                    (project_id, episode_number, fountain_script, data_json)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    project_id,
+                    payload.episode_number,
+                    payload.fountain_script,
+                    data_json,
+                ),
             )
     return {"message": "Đã lưu kịch bản thành công!"}
 

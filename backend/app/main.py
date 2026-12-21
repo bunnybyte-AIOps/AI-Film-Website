@@ -1,5 +1,4 @@
 from pathlib import Path
-import shutil
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,11 +6,11 @@ from fastapi.staticfiles import StaticFiles
 import os
 from fastapi import Request
 from fastapi.exceptions import HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 from app.core.config import settings
 from app.core.database import initialize_database
-from app.core.security import decode_access_token, require_project_owner
+from app.core.security import decode_access_token, get_current_user, require_project_owner
 from app.api.auth_routes import router as auth_router
 from app.api.ai_routes import router as ai_router
 from app.api.project_routes import router as project_router
@@ -116,19 +115,28 @@ def get_index_page():
 
 
 @app.get("/studio")
-def get_studio_page():
-    studio_path = PROJECT_ROOT / "studio.html"
-    if studio_path.is_file():
-        return FileResponse(studio_path)
-    return JSONResponse(status_code=404, content={"detail": "Không tìm thấy giao diện CINAI."})
-
-
 @app.get("/studio.html")
-def get_studio_html():
+def get_studio_page(request: Request):
+    try:
+        get_current_user(request, credentials=None)
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
+        return RedirectResponse("/login?next=/studio", status_code=303)
+
     studio_path = PROJECT_ROOT / "studio.html"
     if studio_path.is_file():
         return FileResponse(studio_path)
     return JSONResponse(status_code=404, content={"detail": "Không tìm thấy giao diện CINAI."})
+
+
+@app.get("/login")
+@app.get("/login.html")
+def get_login_page():
+    login_path = PROJECT_ROOT / "login.html"
+    if login_path.is_file():
+        return FileResponse(login_path)
+    return JSONResponse(status_code=404, content={"detail": "Không tìm thấy trang đăng nhập."})
 
 
 @app.get("/legal")
@@ -142,25 +150,4 @@ def get_legal_page():
 
 @app.get("/api/health")
 def health_check():
-    ffmpeg_path = Path(settings.FFMPEG_PATH)
-    if not ffmpeg_path.is_absolute():
-        ffmpeg_path = Path(__file__).resolve().parents[1] / ffmpeg_path
-    ffmpeg_available = ffmpeg_path.is_file() or shutil.which(settings.FFMPEG_PATH) is not None
-    return {
-        "status": "healthy",
-        "gemini_api": "configured" if settings.GEMINI_API_KEY else "not_configured",
-        "groq_api": "configured" if settings.GROQ_API_KEY else "not_configured",
-        "grok_api": "configured" if settings.XAI_API_KEY else "not_configured",
-        "database": (
-            "postgresql_configured"
-            if settings.DATABASE_URL.startswith(("postgresql://", "postgres://", "postgresql+"))
-            else "sqlite_connected"
-        ),
-        "modules": {
-            "authentication": "ready",
-            "projects_manager": "ready",
-            "ai_idea_assistant": "ready",
-            "grok_provider": "ready" if settings.XAI_API_KEY else "not_configured",
-            "video_renderer": "available" if ffmpeg_available else "not_configured"
-        }
-    }
+    return {"status": "healthy"}
